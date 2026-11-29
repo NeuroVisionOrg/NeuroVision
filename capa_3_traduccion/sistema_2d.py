@@ -1,10 +1,11 @@
 from collections.abc import Iterator
-from math import exp
+from math import exp, isfinite
 
 import numpy as np
 from numpy.typing import NDArray
 from scipy.sparse import lil_array
 
+from contratos.fallos_segmentacion import SystemBuildCode, SystemBuildError
 from contratos.sistema import LinearSystem
 
 
@@ -38,33 +39,82 @@ def indexar_incognitas_2d(
     return fila_de
 
 
-def peso_entre_vecinos(intensidad_a: float, intensidad_b: float, beta: float) -> float:
-    """Calcula el peso entre dos píxeles vecinos con intensidades normalizadas."""
-    diferencia = intensidad_a - intensidad_b
-    return exp(-beta * diferencia**2)
+Posicion = tuple[int, int]
+_DIMENSIONES = 2
 
 
-def construir_sistema_2d(
-    imagen: NDArray[np.float64],
-    semillas: dict[tuple[int, int], int],
-    beta: float,
-) -> LinearSystem:
-    """Construye el sistema ponderado de una región 2D con intensidades normalizadas."""
-    # 1. Reservar una fila por cada píxel cuyo resultado desconocemos.
+def _es_entero(valor: object) -> bool:
+    return isinstance(valor, (int, np.integer)) and not isinstance(valor, bool)
+
+
+def _es_real_finito(valor: object) -> bool:
+    return (
+        isinstance(valor, (int, float, np.integer, np.floating))
+        and not isinstance(valor, bool)
+        and isfinite(valor)
+    )
+
+
+def _validar_forma(forma: tuple[int, ...]) -> None:
+    if len(forma) != _DIMENSIONES or any(not _es_entero(eje) or eje <= 0 for eje in forma):
+        raise ValueError("Se esperaba una región 2D no vacía.")
+
+
+def _validar_intervalo(valores: NDArray[np.float32] | NDArray[np.float64]) -> None:
+    if valores.dtype.kind not in "iuf" or not np.isfinite(valores).all():
+        raise ValueError("Solo se admiten valores reales finitos.")
+    if np.any(valores < 0) or np.any(valores > 1):
+        raise ValueError("Los valores deben pertenecer al intervalo [0, 1].")
+
+
+def _validar_posicion(posicion: Posicion, forma: Posicion) -> None:
+    if not isinstance(posicion, tuple) or len(posicion) != _DIMENSIONES:
+        raise ValueError("Se esperaba una posición (fila, columna).")
+    if any(not _es_entero(i) or not 0 <= i < n for i, n in zip(posicion, forma, strict=True)):
+        raise ValueError("Coordenada no entera o fuera de la imagen.")
+
+
+def _validar_semillas(semillas: dict[Posicion, int], forma: Posicion) -> None:
+    for posicion, etiqueta in semillas.items():
+        _validar_posicion(posicion, forma)
+        if not _es_entero(etiqueta) or etiqueta not in (0, 1):
+            raise ValueError("Las etiquetas deben ser enteros 0 o 1.")
     if 1 not in semillas.values():
         raise ValueError("Falta una semilla de zona de interés.")
     if 0 not in semillas.values():
         raise ValueError("Falta una semilla de fondo.")
+    if len(semillas) == forma[0] * forma[1]:
+        raise ValueError("Se necesita al menos una incógnita.")
+
+
+def peso_entre_vecinos(intensidad_a: float, intensidad_b: float, beta: float) -> float:
+    """Calcula el peso entre dos píxeles vecinos con intensidades normalizadas."""
+    diferencia = float(intensidad_a) - float(intensidad_b)
+    peso = exp(-float(beta) * diferencia**2)
+    if not isfinite(peso) or peso <= 0:
+        raise SystemBuildError(SystemBuildCode.INVALID_WEIGHTS)
+    return peso
+
+
+def construir_sistema_2d(
+    imagen: NDArray[np.float32] | NDArray[np.float64],
+    semillas: dict[tuple[int, int], int],
+    beta: float,
+) -> LinearSystem:
+    """La cuadrícula completa con aristas positivas conecta cada incógnita a las semillas."""
+    _validar_forma(imagen.shape)
+    _validar_intervalo(imagen)
+    if not _es_real_finito(beta) or beta < 0:
+        raise ValueError("Beta debe ser real, finito y no negativo.")
+
     alto, ancho = imagen.shape
-    for fila, columna in semillas:
-        if not (0 <= fila < alto and 0 <= columna < ancho):
-            raise ValueError("Hay una semilla fuera de la imagen.")
+    _validar_semillas(semillas, (alto, ancho))
     fila_de = indexar_incognitas_2d(alto, ancho, semillas)
     cantidad = len(fila_de)
     matriz = lil_array((cantidad, cantidad), dtype=np.float64)
     vector = np.zeros(cantidad, dtype=np.float64)
 
-    # 2. Calcular una sola vez el peso de cada conexión.
+    # Cada pareja comparte un único peso para los dos sentidos.
     for p, q in pares_vecinos_2d(alto, ancho):
         peso = peso_entre_vecinos(imagen[p], imagen[q], beta)
 
@@ -81,7 +131,6 @@ def construir_sistema_2d(
                 columna = fila_de[vecino]
                 matriz[fila, columna] = -peso
 
-    # 3. Entregar A y b en el formato acordado con Métodos Numéricos.
     return LinearSystem(A=matriz.tocsr(), b=vector)
 
 
@@ -92,9 +141,22 @@ def reconstruir_probabilidades_2d(
     x: NDArray[np.float64],
 ) -> NDArray[np.float64]:
     """Coloca las semillas y la solución del sistema en su posición del recorte."""
-    if x.shape != (len(fila_de),):
+    _validar_forma(forma)
+    _validar_semillas(semillas, forma)
+    if len(semillas) + len(fila_de) != forma[0] * forma[1]:
+        raise ValueError("La partición debe cubrir todo el recorte.")
+
+    for posicion, fila in fila_de.items():
+        _validar_posicion(posicion, forma)
+        if posicion in semillas or not _es_entero(fila) or not 0 <= fila < len(fila_de):
+            raise ValueError("La posición o su fila es inválida.")
+
+    if len(set(fila_de.values())) != len(fila_de):
+        raise ValueError("Hay filas repetidas en la correspondencia.")
+    if x.dtype != np.float64 or x.shape != (len(fila_de),):
         raise ValueError("Se necesita un valor de x por cada píxel desconocido.")
 
+    _validar_intervalo(x)
     probabilidades = np.zeros(forma, dtype=np.float64)
 
     for posicion, etiqueta in semillas.items():
@@ -111,4 +173,8 @@ def crear_mascara_2d(
     umbral: float,
 ) -> NDArray[np.bool_]:
     """Marca los píxeles cuya probabilidad alcanza o supera el umbral."""
+    _validar_forma(probabilidades.shape)
+    _validar_intervalo(probabilidades)
+    if not _es_real_finito(umbral) or not 0 < umbral < 1:
+        raise ValueError("El umbral debe estar entre 0 y 1, sin incluir los extremos.")
     return probabilidades >= umbral
