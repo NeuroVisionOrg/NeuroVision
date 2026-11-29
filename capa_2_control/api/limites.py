@@ -23,6 +23,14 @@ def parsear_segmentacion_acotada(
     """Preflight de lo declarado; no acredita la geometria del archivo."""
     limits.validar_json(len(content))
     request = parsear_segment_request(content)
+    validar_presupuesto_segmentacion(request, limits)
+    return request
+
+
+def validar_presupuesto_segmentacion(
+    request: SegmentRequest2D | SegmentRequest3D, limits: ResourceLimits
+) -> None:
+    """Comprueba la seleccion ya validada sin acreditar la geometria real."""
     limits.validar_forma(request.work_shape)
     if isinstance(request, SegmentRequest2D):
         elements = request.roi.a_dominio().area
@@ -30,7 +38,6 @@ def parsear_segmentacion_acotada(
         elements = request.roi.a_dominio().volume
     limits.validar_roi(elements, len(request.seeds))
     limits.validar_iteraciones(request.solver.max_iterations)
-    return request
 
 
 def serializar_preview_acotada(preview: PreviewData, limits: ResourceLimits) -> bytes:

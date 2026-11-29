@@ -272,3 +272,61 @@ Primer subbloque de la respuesta HTTP v2 de PL-03. No corresponde a PL-04
   y no acreditan ejecucion real de SOR, Random Walker ni Marching Cubes.
   Siguen pendientes la ruta multipart, el mapeo HTTP, la composicion de
   las capas reales y las pruebas IN-01/02/03. No se declara PL-03 completo.
+
+### PL-03.5: frontera HTTP de segmentacion (composicion inyectada)
+
+- `POST /api/v1/segmentar` recibe exactamente `image` (archivo original) y
+  `request` (texto JSON SegmentRequest v2) como multipart/form-data. La
+  frontera ASGI limita el cuerpo antes del parser; se verifica el presupuesto
+  JSON, el DTO estricto, la seleccion y los presupuestos declarados antes
+  de leer el archivo. Se conserva la admision de contenido de Traduccion y
+  se cotejan de nuevo identidad, forma y version de preparacion.
+- `ConfiguracionSegmentacionHTTP` exige OperacionesSegmentacion (los tres
+  puertos) y los margenes `probability_atol` y `mesh_atol_mm`. No se fijan
+  valores de produccion: el margen de probabilidades debe ser finito en
+  [0, 0.5) y menor que la distancia del umbral a 0 y 1; el de malla es
+  finito y no negativo. Un umbral incompatible devuelve INVALID_MODEL_CONFIG
+  sin iniciar lectura ni calculo. No se permite configurar estos margenes
+  mediante campos adicionales del cliente.
+- `create_app(limits, segmentation=config)` registra ambas rutas, con la
+  misma instancia de Traduccion para preservar el dominio de preparacion.
+  Si solo se inyecta traduccion se conserva la previsualizacion anterior.
+  Sin configuracion de segmentacion, la ruta no se publica; `main:app`
+  sigue sin operaciones especializadas hasta disponer de la composicion real.
+- El cupo ProcessingCapacity se comparte entre previsualizacion y segmentacion
+  en una instancia de app. Se ocupa antes del parser y se libera incluso ante
+  errores. Lectura, caso de uso y serializacion se ejecutan en threadpool; no
+  hay cola de procesamiento prometida, cancelacion garantizada ni timeout de
+  SOR nuevo. El cuerpo ya fue acotado por HTTPBoundary antes de ocupar cupo;
+  no se garantiza un limite global de memoria ni de concurrencia multiproceso.
+- Se devuelve exactamente el JSON UTF-8 de `serializar_run_result_acotado`,
+  sin una segunda serializacion de FastAPI, con application/json y no-store.
+  OpenAPI declara multipart, RunResultDTO y ErrorDTO para los codigos HTTP
+  previstos. El limite exacto se aplica a RunResultDTO, no a ErrorDTO.
+- Se reutiliza el mapeo de errores de lectura y recursos. Se tipifican los
+  rechazos de seleccion mediante SelectionCode/SelectionError en contratos
+  compartidos (subclase de ValueError; mensajes de dominio conservados).
+  Los DTO usan PydanticCustomError para identificar los errores semanticos
+  sin interpretar mensajes de excepcion: INVALID_ROI, SEED_OUT_OF_BOUNDS,
+  MISSING_SEED_CLASS, DUPLICATE_SEEDS y NO_UNKNOWNS se traducen a HTTP 422.
+  Antes las validaciones de raiz de seleccion podian devolver 400; se
+  actualiza explicitamente la prueba afectada. Se conserva el rechazo 400
+  para JSON, campos desconocidos y estructuras incorrectas.
+- INPUT_MISMATCH, errores de construccion y configuracion SOR se traducen
+  a 422; limites a 413 (o 422 de politica de iteraciones); formato no
+  soportado a 415; ocupacion a 503. Se conserva request_id cuando el DTO
+  completo fue aceptado y se produce un rechazo previsto posterior. Los
+  rechazos anteriores al DTO y los errores inesperados de la frontera
+  pueden tener request_id nulo. Los fallos esperados tras aceptar el sistema
+  conservan sus estados en una respuesta 200, que no implica convergencia.
+  Los errores inesperados se tratan como 500 seguro; un error de validacion
+  interno al serializar no se confunde con un rechazo de entrada.
+- Pruebas HTTP sinteticas reutilizan los dobles de PL-03.3. Incluyen ambos
+  modos, estados de no convergencia, errores de lectura/construccion,
+  seleccion, limites, multipart incorrecto, exclusividad del cupo entre
+  rutas, liberacion del cupo, privacidad y preservacion exacta de bytes.
+  No acreditan SOR, Random Walker, lectura de datos ni mallas reales.
+- Pendientes: acordar margenes y presupuestos con las capas, inyectar sus
+  implementaciones reales, integrar Interfaz y ejecutar pruebas completas
+  en el entorno bloqueado y CI oficial. La ruta con dobles no es evidencia
+  de segmentacion efectiva ni validacion clinica.

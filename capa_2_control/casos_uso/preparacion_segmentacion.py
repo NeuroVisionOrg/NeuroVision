@@ -1,7 +1,6 @@
 """Prepara una ejecucion de segmentacion sin construir el grafo ni resolver SOR."""
 
 from dataclasses import dataclass
-from enum import StrEnum
 from math import prod
 from uuid import UUID
 
@@ -15,6 +14,7 @@ from capa_2_control.casos_uso.previsualizacion import (
 )
 from capa_2_control.recursos import ResourceLimits
 from capa_2_control.validaciones import validar_seleccion, validar_seleccion_3d_forma
+from contratos.fallos_segmentacion import SelectionCode, SelectionError
 from contratos.geometria import InputGeometry, InputMode, validar_forma
 from contratos.imagen import ROISelection, SeedLabel, SeedSelection
 from contratos.reconstruccion import (
@@ -27,20 +27,6 @@ from contratos.reconstruccion import (
 from contratos.seleccion import Selection
 from contratos.solver import InvalidSolverConfigError, SolverConfig
 from contratos.volumen import ROI3DSelection, Seed3DSelection
-
-
-class SelectionCode(StrEnum):
-    INVALID_ROI = "INVALID_ROI"
-    SEED_OUT_OF_BOUNDS = "SEED_OUT_OF_BOUNDS"
-    NO_UNKNOWNS = "NO_UNKNOWNS"
-
-
-class SelectionError(ValueError):
-    """Rechazo de una seleccion antes de construir el sistema."""
-
-    def __init__(self, code: SelectionCode) -> None:
-        super().__init__(code.value)
-        self.code = code
 
 
 @dataclass(frozen=True, slots=True, kw_only=True, eq=False)

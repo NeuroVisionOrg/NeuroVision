@@ -4,8 +4,10 @@ from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
+from pydantic_core import PydanticCustomError
 
 from capa_2_control.validaciones import validar_seleccion, validar_seleccion_3d_forma
+from contratos.fallos_segmentacion import SelectionError
 from contratos.imagen import ROISelection, Seed, SeedLabel, SeedSelection
 from contratos.reconstruccion import ModelConfig
 from contratos.solver import SolverConfig, SolverMethod
@@ -124,9 +126,12 @@ class SegmentRequest2D(SegmentRequestBase):
 
     @model_validator(mode="after")
     def validar_seleccion_declarada(self) -> Self:
-        roi, seeds = self.seleccion()
-        height, width = self.work_shape
-        validar_seleccion(width, height, roi, seeds)
+        try:
+            roi, seeds = self.seleccion()
+            height, width = self.work_shape
+            validar_seleccion(width, height, roi, seeds)
+        except SelectionError as error:
+            raise PydanticCustomError(error.code.value, "Seleccion no valida.") from None
         return self
 
 
@@ -141,8 +146,11 @@ class SegmentRequest3D(SegmentRequestBase):
 
     @model_validator(mode="after")
     def validar_seleccion_declarada(self) -> Self:
-        roi, seeds = self.seleccion()
-        validar_seleccion_3d_forma(self.work_shape, roi, seeds)
+        try:
+            roi, seeds = self.seleccion()
+            validar_seleccion_3d_forma(self.work_shape, roi, seeds)
+        except SelectionError as error:
+            raise PydanticCustomError(error.code.value, "Seleccion no valida.") from None
         return self
 
 

@@ -27,3 +27,19 @@ class MeshError(ValueError):
 
 class GraphError(ValueError):
     """Fallo previsto al generar la grafica del diagnostico."""
+
+
+class SelectionCode(StrEnum):
+    INVALID_ROI = "INVALID_ROI"
+    SEED_OUT_OF_BOUNDS = "SEED_OUT_OF_BOUNDS"
+    MISSING_SEED_CLASS = "MISSING_SEED_CLASS"
+    DUPLICATE_SEEDS = "DUPLICATE_SEEDS"
+    NO_UNKNOWNS = "NO_UNKNOWNS"
+
+
+class SelectionError(ValueError):
+    """Seleccion rechazada antes de resolver; conserva compatibilidad con ValueError."""
+
+    def __init__(self, code: SelectionCode, message: str | None = None) -> None:
+        super().__init__(code.value if message is None else message)
+        self.code = code
