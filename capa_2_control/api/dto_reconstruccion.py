@@ -29,6 +29,9 @@ class ReconstructionDTO(RequestDTO):
 
     @model_validator(mode="after")
     def validar_estado(self) -> Self:
+        return self._validar_estado_reconstruccion()
+
+    def _validar_estado_reconstruccion(self) -> Self:
         if self.status != ReconstructionStatus.OK:
             if any(
                 value is not None

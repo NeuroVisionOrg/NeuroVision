@@ -43,3 +43,19 @@ class SelectionError(ValueError):
     def __init__(self, code: SelectionCode, message: str | None = None) -> None:
         super().__init__(code.value if message is None else message)
         self.code = code
+
+
+class InvalidReferenceError(ValueError):
+    """Referencia incompatible, no autorizada o sin asociacion confirmada."""
+
+
+class InvalidResultError(ValueError):
+    """Resultado reenviado que no satisface las precondiciones de una operacion."""
+
+
+class ExportUnavailableError(ValueError):
+    """No se puede generar una exportacion solicitada en las condiciones recibidas."""
+
+
+class ExportLimitError(ValueError):
+    """La generacion de la exportacion excederia el presupuesto recibido."""
