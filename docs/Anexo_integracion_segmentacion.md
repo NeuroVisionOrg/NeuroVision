@@ -393,3 +393,148 @@ Primer subbloque de la respuesta HTTP v2 de PL-03. No corresponde a PL-04
 - Pruebas con dobles 2D/3D: coincidencia, limites antes de leer, errores del
   lector, cambios de formato/forma/afines/espaciado/transformacion/procedencia,
   version y respuesta de vista incoherente. Sin datos medicos ni solver real.
+
+### PL-04.2: evaluacion de un resultado previo
+
+- `EvaluationRequest` v2 propone la forma JSON `contract_version`, `snapshot`,
+  `reference_policy` y `association`. `association` contiene `input_id` y
+  `reference_id` (SHA-256 hex minusculo de los bytes originales de cada
+  archivo), `evidence` (`manifest` o `documented_pair`), `confirmed` y
+  `authorized_use` (ambos deben ser true). No admite nombres de archivos,
+  identificadores personales ni texto libre. Es una declaracion del operador
+  sobre el emparejamiento documentado y el uso autorizado; los hashes ligan
+  esa declaracion a los bytes recibidos, no prueban procedencia, licencia,
+  autenticidad, identidad del paciente ni alineacion. La evidencia de admision
+  de datos reales debe mantenerse fuera del repositorio y comprobarse antes
+  de experimentar. Los campos concretos y la convencion de `reference_id`
+  son decisiones propuestas para revision con Interfaz y Traduccion.
+- Se acota el JSON antes de parsear y se reutiliza `validar_snapshot`;
+  evaluacion requiere CONVERGED, reconstruccion OK y mascara presente.
+  `ResultadoEvaluable` proyecta run_id, identidad, ROI y mascara, sin
+  transportar DTO HTTP al caso de uso. `SolicitudEvaluacion` exige politica
+  compatible con modo (BRISC_BIN_128 en 2D, ITKSNAP_LABEL_2 en 3D) y
+  asociacion a la misma entrada. No se vuelve a preparar ROI, reconstruir A,b,
+  resolver SOR ni modificar la mascara con la referencia.
+- `evaluar_resultado` acota ambos archivos, coteja el hash de la referencia,
+  revalida el origen y llama a `ReferenceOperations.preparar_referencia`
+  (content, data_geometry, roi, reference_policy, *, limits: DataReadLimits).
+  Traduccion debe aplicar los limites antes de descomprimir/asignar, verificar
+  semantica, alineacion y recorte sin remuestreo, y devolver `AlignedReference`
+  con el digest de los bytes de referencia, la geometria del original y la
+  misma ROI. Control coteja esos metadatos y la forma/dtype booleano de la
+  mascara; no sustituye las comprobaciones espaciales del lector real.
+  `InvalidReferenceError` identifica rechazos previstos de la referencia;
+  `InvalidResultError` identifica una precondicion del resultado no satisfecha.
+  Errores de admision/recursos se propagan; incumplimientos de contratos por
+  los puertos son internos, no se atribuyen a la solicitud.
+- `MetricsOperations.calcular_metricas(mask, reference)` devuelve
+  `MetricsResult`; el contexto ya esta en `AlignedReference`. Servicios
+  calcula interseccion y metricas sin mutar las entradas. Control comprueba
+  modo, identidad, politica, dominio, conteos marginales de ambos arreglos y
+  que la union no exceda la ROI. Las relaciones algebraicas de las metricas
+  se validan con el contrato existente, sin recalcular TP ni Dice/IoU en
+  Control. No prueba que el servicio haya calculado la interseccion correcta;
+  eso requiere sus propias pruebas. No se calcula volumen fisico en Control.
+- `MetricsDTO` v2 conserva run_id, mode, reference_id, reference_policy,
+  domain=roi, conteos, Dice/IoU anulables y volume_mm3 opcional del contrato.
+  Reutiliza `MetricsResult` para validar coherencia y permite su proyeccion
+  posterior al CSV. No publica imagen, referencia, solucion ni asociacion.
+  `serializar_metricas_acotadas` comprueba los bytes exactos de respuesta sin
+  truncar. La ruta HTTP, los encabezados y el mapeo seguro de errores se
+  completaran en PL-04.4. No hay nuevas dependencias ni valores de produccion.
+- Pruebas sinteticas con dobles en ambos modos: orden de llamadas, asociacion,
+  identidad, politica, mascara ausente y no convergencia, rechazo temprano de
+  archivos/JSON grandes, referencias incompatibles, incumplimientos del
+  servicio, conteos y serializacion. No acreditan alineacion real, metricas
+  de la capa Servicios, evaluacion de datos medicos ni exactitud clinica.
+
+### PL-04.3a: exportacion numerica CSV
+
+- `NumericExportRequest` v2 propone los campos `contract_version`,
+  `export_kind="numeric_csv"`, `snapshot` y `metrics` opcional (MetricsDTO
+  obtenido previamente). Se acota el JSON y se reutiliza `validar_snapshot`.
+  No se necesita archivo original, referencia, lector ni SOR. Se admite
+  diagnostico de MAX_ITERATIONS, NUMERICAL_FAILURE (incluido historial vacio)
+  y reconstruccion fallida, asi como reconstruccion OK sin arreglos.
+- Las metricas, si se aportan, requieren reconstruccion OK, convergencia,
+  mismo run_id y modo, politica compatible, coherencia algebraica y union
+  acotada a ROI. Si se aporta mascara, se coteja su conteo de primer plano;
+  si se omite, se cotejan las cotas impuestas por las semillas y solo hay
+  validacion estructural. No se recalcula Dice, IoU,
+  interseccion ni referencia. No se garantiza autenticidad de diagnostico,
+  mascara ni metricas reenviados. No se aceptan metricas para una ejecucion
+  fallida. La ubicacion de `metrics` al nivel de la solicitud, y no dentro
+  de `snapshot`, es una propuesta para revision con Interfaz.
+- Se propone el contrato compartido `NumericExportData` y `NumericDiagnostic`
+  (sin solucion ni DTO HTTP). Incluye identidad de ejecucion/sistema, modo,
+  ROI y semillas, version de preparacion, modelo, normalizacion, conectividad,
+  margen de probabilidades, diagnostico completo, estado de reconstruccion y
+  metricas opcionales. No contiene arreglos de imagen, mascara o referencia.
+  `NumericExportOperations.exportar_numerico(data, *, max_bytes)` pertenece
+  a Servicios: recibe el presupuesto de respuesta y
+  genera `ExportResult` con CSV UTF-8 y nombre seguro terminado en `.csv`.
+  Un rechazo previsto usa `ExportUnavailableError`; si no cabe la salida
+  dentro de max_bytes, Servicios emite `ExportLimitError`, que Control
+  convierte a PAYLOAD_LIMIT. El mapeo HTTP se completara en PL-04.4.
+- Servicios conserva las columnas de C-05, una fila por residuo (indice 0
+  inicial), o fila diagnostica con iteration/residual vacios si el historial
+  esta vacio. Incluye identidad y politica de referencia si hay metricas,
+  dominio, conteos y codigos; los metadatos estructurados se serializan como
+  JSON compacto. Ausencias son celdas vacias y no ceros. Debe escapar CSV y
+  neutralizar formulas en campos de texto externos (incluida version de
+  preparacion); estas reglas requieren pruebas en Servicios. Control no
+  genera ni interpreta las filas. Comprueba contrato, tipo exacto text/csv,
+  extension, presupuesto de respuesta y UTF-8 antes de devolver bytes exactos.
+  Incumplimientos de salida son internos; errores previstos de servicio y
+  presupuesto se propagan. La validacion posterior no limita la memoria
+  consumida durante la generacion; Servicios debe acotar su trabajo.
+- Pruebas con dobles; no acreditan generacion real de CSV ni exactitud de
+  metricas. Sin persistencia, sin nuevas dependencias, sin datos medicos.
+
+### PL-04.3b: exportacion de vista procesada PNG
+
+- `ProcessedImageExportRequest` v2 propone `contract_version`,
+  `export_kind="processed_png"`, `snapshot` y `slice_index` (entero no
+  negativo, requerido en 3D; ausente o null en 2D). Se acota JSON y se
+  reutiliza `validar_snapshot`; exige SOR CONVERGED, reconstruccion OK,
+  mascara presente y contorno 2D segun el contrato. El archivo original
+  es obligatorio; no se requiere referencia ni se ejecuta SOR de nuevo.
+- `SolicitudExportacionImagen` proyecta identidad, ROI, arreglos y corte
+  al dominio. Se propone admitir solo cortes k globales de trabajo con
+  k_min <= k < k_max para PNG 3D procesado; un corte fuera de ROI no fue
+  evaluado y se rechaza con `ExportUnavailableError`, sin recortar o
+  sustituir silenciosamente el indice. Dentro de ROI se admite un plano
+  con mascara vacia: no se inventa primer plano. Revisar esta politica
+  con Interfaz y Servicios. Los cortes no evaluados siguen disponibles
+  en la previsualizacion.
+- `exportar_resultado_imagen` comprueba presupuestos de archivo y arreglos,
+  reutiliza `revalidar_origen` (hash, geometria, version) y acota los bytes
+  de vista. Proyecta el plano sin normalizar, interpolar, reconstruir o
+  dibujar. En 2D la vista completa es [fila y,columna x]; mascara y
+  contorno son locales de ROI, origen (x_min,y_min). En 3D, C-02:
+  vista `volume[:,:,k].T` y mascara `mask[:,:,k-k_min].T`, ambas [j,i],
+  origen (i_min,j_min); no se reenvia contorno 3D ni se inventa uno.
+  Se pasan vistas de solo lectura; Servicios no debe mutarlas.
+- Se propone `ProcessedImageExportData` compartido (run_id, mode,
+  preparation_version, slice_index, view uint8, mask bool, boundary_mask
+  opcional y origin_xy), sin DTO HTTP ni vector solucion. El puerto
+  `ImageExportOperations.exportar_imagen(data, *, max_bytes)` recibe un
+  plano completo y superposicion local; Servicios genera el PNG de las
+  mismas dimensiones, conserva la vista fuera de ROI y aplica estilos
+  solo al resultado evaluado, sin persistir ni ejecutar SOR. El nombre
+  canonico propuesto es `segmentation-{run_id}.png` en 2D y
+  `segmentation-{run_id}-k{slice_index}.png` en 3D (`data.filename`),
+  sin nombres de archivos fuente. Revisar firma y nombre con Servicios.
+- Control verifica `ExportResult`, tipo image/png, nombre canonico,
+  presupuesto exacto de bytes, firma/cabecera IHDR, terminacion IEND y
+  dimensiones de salida, y conserva los bytes exactos. No decodifica el
+  PNG ni garantiza su integridad completa, calidad de superposicion,
+  autenticidad del snapshot o cota de memoria durante generacion; son
+  necesarias pruebas de Servicios y un limite efectivo durante generacion.
+  `ExportLimitError` se mapea a PAYLOAD_LIMIT; rechazos previstos se
+  propagan. Encabezados HTTP y mapeo seguro se completaran en PL-04.4.
+- Pruebas sinteticas con dobles: orden de llamadas, indices global/local,
+  ROI no cuadrada y patrones asimetricos, formas y orientacion, errores
+  de origen y presupuestos, contrato y transporte PNG. El doble produce
+  una imagen PNG sintetica para comprobar el transporte, no una
+  superposicion real. No acredita SV-06 ni evaluacion de datos medicos.
