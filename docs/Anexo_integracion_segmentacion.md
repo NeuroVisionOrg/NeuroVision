@@ -538,3 +538,88 @@ Primer subbloque de la respuesta HTTP v2 de PL-03. No corresponde a PL-04
   de origen y presupuestos, contrato y transporte PNG. El doble produce
   una imagen PNG sintetica para comprobar el transporte, no una
   superposicion real. No acredita SV-06 ni evaluacion de datos medicos.
+
+### PL-04.4a: frontera HTTP de evaluacion
+
+- `POST /api/v1/evaluar` recibe exactamente `image` y `reference` como
+  archivos multipart y `request` como JSON textual `EvaluationRequest`
+  v2. Rechaza campos adicionales, duplicados, ausentes y tipos de parte
+  incorrectos. Se anuncia `MetricsDTO` en OpenAPI; se envian los bytes
+  exactos del serializador acotado, con Cache-Control: no-store.
+- `ConfiguracionEvaluacionHTTP` inyecta `EvaluationOperations` y exige
+  `geometry_atol_mm` finito y no negativo, sin valor de produccion
+  predeterminado. `create_app(..., evaluation=...)` publica la ruta solo
+  con limites explicitos; si tambien se configura previsualizacion o
+  segmentacion, exige la misma instancia de Traduccion. Se conserva
+  `main.py` sin habilitar la ruta por defecto. No se introducen
+  implementaciones ficticias ni dependencias.
+- Se reutilizan HTTPBoundary y ProcessingCapacity de la app: presupuesto
+  del cuerpo antes del parser, cupo comun antes del multipart, cierre de
+  archivos en finally y procesamiento fuera del event loop. El JSON se
+  acota antes de Pydantic, los dos archivos se leen por separado con
+  `leer_archivo_acotado`; se mantienen las cotas de PL-04.1/2 para
+  arreglos, descompresion y respuesta. El presupuesto por archivo no
+  sustituye la cota del cuerpo ni es una cota de memoria total.
+- Mapeo propuesto: 400 para JSON/esquema/multipart invalidos o version no
+  soportada; incoherencias semanticas del snapshot a 422 INVALID_RESULT
+  (se conservan los codigos tipados de seleccion). Asociacion invalida,
+  politica incompatible o referencia incorrecta: 422 INVALID_REFERENCE;
+  discrepancia del archivo original: 422 INPUT_MISMATCH. Se preserva el
+  mapeo de errores tipados de lectura (incluido 415) y recursos (413,
+  503 y politica SOR 422). No se usa el mensaje original de excepciones.
+  Tras aceptar el DTO, los rechazos previstos identifican el request_id
+  original del snapshot; no se crea un identificador nuevo de evaluacion.
+  Antes de aceptar el DTO y en fallos inesperados, puede ser null.
+  Errores internos de capas o de serializacion no se confunden con datos
+  invalidos: HTTPBoundary devuelve 500 controlado. No se reejecuta SOR.
+- Pruebas HTTP sinteticas de ambos modos con dobles: precondiciones,
+  no convergencia, identidades, errores de capas, multipart y presupuestos,
+  respuesta exacta, OpenAPI y cupo compartido/liberado con las otras rutas.
+  No acreditan calculo real de Dice/IoU, geometria de referencia clinica,
+  autenticidad de snapshots ni la integracion real de capas.
+
+### PL-04.4b: frontera HTTP de exportacion
+
+- `POST /api/v1/exportar` admite `request` textual JSON v2 y, solo para
+  `processed_png`, `image` como archivo multipart original. Para `numeric_csv`
+  se rechaza la presencia de `image` (propuesta de minimizacion de datos);
+  para PNG es obligatorio. Se rechazan partes extra, duplicadas, ausentes
+  o de tipo incorrecto. La union discriminada por `export_kind` reutiliza
+  NumericExportRequest y ProcessedImageExportRequest. No ejecuta SOR.
+- `ConfiguracionExportacionHTTP` requiere ambos puertos explicitos: `numeric`
+  (NumericExportOperations) y `processed` (ProcessedExportOperations), y
+  `geometry_atol_mm` finito y no negativo, sin valor predeterminado. Se
+  propone publicar CSV y PNG conjuntamente cuando sus operaciones esten
+  disponibles. `create_app(..., exportation=...)` requiere limites y
+  comparte la misma Traduccion con las otras operaciones configuradas;
+  se centraliza esa comprobacion sin modificar los contratos de capas.
+  No se habilita el endpoint por defecto en `main.py`.
+- Se reutilizan HTTPBoundary, ProcessingCapacity, el parser multipart con
+  cupo comun, el cierre de archivos en finally y run_in_threadpool. El
+  cuerpo, JSON, archivo (solo PNG), arreglos, descompresion y respuesta
+  conservan los presupuestos de las operaciones previas. El CSV no
+  necesita releer el archivo original. No hay almacenamiento de snapshots.
+- Respuesta 200 con los bytes exactos de ExportResult y Content-Type
+  `text/csv; charset=utf-8` o `image/png`, Content-Disposition attachment
+  con el nombre validado por el contrato ExportResult y Cache-Control:
+  no-store. No se agrega una extension, envoltura JSON ni nueva codificacion.
+  OpenAPI anuncia ambas salidas binarias, el multipart y la condicion de
+  presencia de image. El servicio sigue siendo responsable de generar
+  contenido correcto y nombres sin datos sensibles; el nombre seguro a
+  nivel sintactico no acredita por si solo ausencia de datos personales.
+- Se conservan los errores publicos de lectura y recursos. 400 para
+  multipart/esquema/version, 422 INVALID_RESULT para snapshot incoherente
+  o sin mascara valida en PNG, INPUT_MISMATCH para discrepancia de origen,
+  EXPORT_NOT_AVAILABLE para indice de corte no admisible o indisponibilidad
+  prevista de Servicios. 413 PAYLOAD_LIMIT para limite de generacion/salida.
+  Se adapta la clasificacion de errores Pydantic del snapshot a la union
+  discriminada de exportacion. Tras aceptar el DTO, los rechazos previstos
+  conservan el request_id del snapshot. Fallos inesperados de Servicios
+  o Traduccion no se transforman en rechazos de cliente: 500 seguro.
+- Pruebas HTTP sinteticas con dobles: CSV convergente y no convergente sin
+  origen, PNG 2D/3D, descarga y bytes exactos, errores y limites, ausencia
+  de llamadas de capa ante rechazos, cierre de archivos, OpenAPI y cupo
+  compartido con las otras tres rutas. No acreditan generacion real de
+  CSV/PNG, proteccion de formulas en CSV ni autenticidad de snapshots.
+  Revisar las propuestas de configuracion y contrato con los responsables
+  antes de activar las rutas con implementaciones reales.

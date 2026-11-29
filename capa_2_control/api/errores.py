@@ -61,6 +61,15 @@ UNSUPPORTED_VERSION = PublicError(
     400, "UNSUPPORTED_CONTRACT_VERSION", "request", "Version de contrato no soportada."
 )
 INTERNAL = PublicError(500, "INTERNAL_ERROR", "control", "Error interno de procesamiento.")
+INVALID_REFERENCE = PublicError(
+    422, "INVALID_REFERENCE", "reference", "Referencia o asociacion no valida."
+)
+INVALID_RESULT = PublicError(
+    422, "INVALID_RESULT", "result", "Resultado reenviado no valido para la operacion."
+)
+EXPORT_NOT_AVAILABLE = PublicError(
+    422, "EXPORT_NOT_AVAILABLE", "export", "Exportacion no disponible para esta ejecucion."
+)
 
 _RESOURCES = {
     ResourceCode.FILE_TOO_LARGE: PublicError(
@@ -174,6 +183,24 @@ def error_validacion(error: ValidationError) -> PublicError:
             return _FIELDS[field]
         if field == "seeds" and detail["type"] == "greater_than_equal":
             return _SELECTION_ERRORS[SelectionCode.SEED_OUT_OF_BOUNDS]
+    return MALFORMED
+
+
+def error_validacion_resultados(error: ValidationError) -> PublicError:
+    """Conserva errores de esquema y version; distingue incoherencias del snapshot."""
+    public = error_validacion(error)
+    if public != MALFORMED:
+        return public
+    details = error.errors(include_input=False, include_context=False, include_url=False)
+    if details and all(
+        detail["type"] == "value_error"
+        and (
+            detail["loc"][:1] == ("snapshot",)
+            or detail["loc"][:2] in (("numeric_csv", "snapshot"), ("processed_png", "snapshot"))
+        )
+        for detail in details
+    ):
+        return INVALID_RESULT
     return MALFORMED
 
 
