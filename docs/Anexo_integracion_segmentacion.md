@@ -118,3 +118,157 @@ Walker, Marching Cubes o graficas reales. Siguen pendientes la composicion con
 las APIs publicas, el DTO de salida, la ruta HTTP, los presupuestos de
 serializacion/respuesta (incluida degradacion de salidas secundarias) y las
 pruebas de integracion IN-01/02/03. No se declara PL-03 completo.
+
+## PL-03.4a: DTO de diagnostico numerico
+
+Primer subbloque de la respuesta HTTP v2 de PL-03. No corresponde a PL-04
+(evaluacion/exportacion de snapshots), ni agrega una ruta HTTP.
+
+- `SolverDiagnosticDTO` y `a_dto_solver(result)` publican exclusivamente los
+  campos de diagnostico enumerados en `contratos.md`, seccion 4, sin `solution`.
+  Conservan los tres estados numericos, el historial completo, los residuos
+  inicial/final, tiempos, barridos, umbral y configuracion efectiva reportada
+  por Metodos. No se recalculan residuos ni se presupone una reduccion monotona.
+- Ausencias de evidencia se serializan como `null` o historial vacio, segun
+  corresponda; no se sustituyen por ceros. Los validadores del transporte
+  comprueban coherencia de recuentos, historial, estado y configuracion.
+  No prueban exactitud numerica ni autenticidad de la evidencia.
+- Propuesta pendiente de confirmacion con Metodos: `failure_code` es un
+  identificador tecnico en mayusculas ASCII, digitos y guion bajo, que empieza
+  por letra; no un mensaje de excepcion. Un codigo incompatible se rechaza,
+  no se publica literalmente. Los mensajes publicos de error se mapearan en
+  la frontera HTTP con textos controlados.
+- Aun faltan `RunResultDTO` completo, identidad/configuracion del modelo,
+  reconstruccion, malla, grafica, errores/advertencias y presupuestos de
+  respuesta. No reutilizar este DTO aislado para aceptar snapshots de clientes.
+  No se modifica el solver, los puertos o los contratos de dominio.
+
+## PL-03.4b: DTO de reconstruccion
+
+- `ReconstructionDTO` y `a_dto_reconstruccion(result, *, limits)` adaptan
+  la reconstruccion interna sin recalcular umbral, contorno ni probabilidades.
+  `OK` publica `mask` y `touches_boundary`; `boundary_mask` es obligatorio en
+  2D y nulo en 3D. `NOT_RUN` y `FAILED` no publican arreglos ni contacto;
+  el contacto desconocido es `null`, no `false`. Se conservan las advertencias
+  de la reconstruccion valida; el catalogo de mensajes publicos se acordara
+  al componer `RunResultDTO`.
+- Se reutiliza `ArrayDTO`: `uint8`, valores 0/1, orden C, Base64. Los arreglos
+  conservan la forma local de la ROI: `[y,x]` en 2D y `[i,j,k]` en 3D. No se
+  amplian al dominio original ni se trata el exterior como fondo. El origen
+  y la geometria se publicaran en el resultado compuesto, no duplicados aqui.
+  No se publican `probability_map` ni `solution`.
+- El adaptador coteja identidad de geometria y diagnostico, ROI, modo, forma
+  de trabajo y umbral frente a la ejecucion. Revalida los contratos existentes
+  ante posibles mutaciones de ndarray antes de codificar; no comprueba de nuevo
+  la correspondencia con el sistema (el contexto ya no se conserva aqui).
+- Los presupuestos de bytes por arreglo y la suma de longitudes Base64 de la
+  reconstruccion se verifican antes de convertir/codificar. Un exceso propaga
+  `ResourceLimitError(PAYLOAD_LIMIT)`, sin truncar ni presentar una mascara
+  parcial como valida. La cota inferior no incluye metadatos, diagnostico,
+  malla o grafica: el limite exacto de JSON y la degradacion de salidas
+  secundarias quedan pendientes de PL-03.4d. No es una cota de memoria total.
+- El modelo Pydantic valida coherencia estructural, no decodifica Base64 ni
+  valida el contenido de un snapshot recibido de un cliente. Las pruebas usan
+  contratos y datos sinteticos; no acreditan la segmentacion real con SOR.
+
+## PL-03.4c: DTO de servicios (malla y grafica)
+
+- `MeshDTO` y `a_dto_malla(result, *, limits, mesh_atol_mm)` conservan el
+  estado de ejecucion: `NOT_APPLICABLE` en 2D; `NOT_RUN` en 3D sin
+  reconstruccion; `OK`, `PARTIAL`, `UNAVAILABLE` o `FAILED` en las salidas
+  de Servicios. Una malla disponible incluye `vertices`, `faces`, `frame`
+  RAS+, `units` mm y `warnings`. `PARTIAL` mantiene el significado de
+  contacto con la frontera; se coteja con la reconstruccion. Sin malla,
+  los arreglos y marco/unidades son nulos. No se aplica ninguna afin ni se
+  modifica el orden de caras o vertices.
+- Se propone `mesh_atol_mm` obligatorio, finito y no negativo, como cota
+  absoluta del desplazamiento euclideo de cada vertice RAS+ al transportar
+  float64 como float32. No se introduce un default de produccion: acordar
+  y medir este margen con Servicios e Interfaz (SV-01). Antes de codificar
+  se verifican bytes, finitud, rango de indices uint32 y el contrato de
+  malla; se revalida el contrato tras convertir vertices para rechazar
+  triangulos degenerados. No se garantiza exactitud anatomica ni se vuelve
+  a extraer la superficie. `ArrayDTO` conserva orden C y little-endian.
+- Una malla que no cabe o no es representable se publica como `UNAVAILABLE`,
+  sin arreglos, con motivo tecnico controlado (`PAYLOAD_LIMIT`,
+  `MESH_PRECISION_LIMIT` o `MESH_INDEX_LIMIT`). Datos de malla invalidos
+  implican `FAILED` (`MESH_INVALID_DATA`); otros motivos internos se
+  resumen como `MESH_FAILED` / `MESH_UNAVAILABLE` sin copiar textos libres.
+  El fallo conocido `MESH_BOUNDARY_MISMATCH` se mapea a `MESH_INVALID_DATA`.
+  No se descarta la mascara ni el diagnostico. Los estados inconsistentes
+  de ejecucion no se convierten en exito.
+- `GraphDTO` y `a_dto_grafica(result, *, limits)` publican `status`,
+  `png_base64` (cadena sin prefijo data URI, o null) y `reason`. Verifican
+  MIME y firma PNG y conservan exactamente los bytes proporcionados por
+  Servicios, incluso si no converge SOR. No decodifican la imagen ni
+  certifican sus curvas. Un exceso de presupuesto de respuesta individual
+  implica `UNAVAILABLE` / `PAYLOAD_LIMIT`. No publican nombres de archivo.
+- Los motivos son codigos de transporte propuestos, no mensajes libres;
+  PL-03.4d debera reflejar los estados y motivos finales en los errores y
+  advertencias de RunResultDTO. Los validadores Pydantic son estructurales,
+  no validadores de snapshots de clientes. Se limita cada arreglo de malla
+  por bytes crudos y la suma de sus longitudes Base64, y la grafica por su
+  longitud Base64 (el PNG no es un ArrayDTO). Estos son presupuestos por
+  salida, no el presupuesto exacto de JSON agregado ni de memoria total.
+  La degradacion por el limite combinado queda pendiente de PL-03.4d.
+  Las pruebas de este bloque utilizan contratos y fixtures sinteticos; no
+  acreditan extraccion de mallas ni graficas reales.
+
+## PL-03.4d: RunResultDTO y presupuesto de respuesta
+
+- `RunResultDTO` compone los campos v2 de `contratos.md` (seccion 8):
+  identidad, geometria, seleccion en coordenadas de trabajo, parametros
+  efectivos, normalizacion de la ROI, diagnostico SOR, reconstruccion,
+  malla, grafica, errores y advertencias por etapa. Se reutilizan DTO y
+  validaciones de seleccion existentes. No publica CSR, `solution`,
+  `probability_map`, bytes originales ni un booleano `success` global.
+- `effective_model` conserva beta, threshold, boundary_policy,
+  weight_policy, normalization_policy, probability_atol (margen efectivo
+  de validacion de reconstruccion) y connectivity (4/6 segun modo).
+  `effective_solver` conserva method, omega, rtol, atol, max_iterations,
+  initialization y stopping_threshold; se cotejan con el diagnostico.
+  No se recalcula el umbral de parada ni el residuo. `normalization_record`
+  conserva minimum, maximum, policy y constant_intensity. Las afines se
+  publican con sus alias H_original, H_work, T_work_to_original sin aplicarlas
+  de nuevo; la forma de la mascara es local a la ROI. No se introduce una
+  politica de anisotropia ni defaults de produccion.
+- Se valida la composicion de modo, seleccion, geometria, configuracion,
+  forma de mascara, convergencia y estado de malla/contacto. Un fallo de SOR
+  conserva su diagnostico sin reconstruccion; un fallo de reconstruccion
+  no se presenta como mascara valida. En 2D la malla es NOT_APPLICABLE.
+  En 3D con reconstruccion OK la malla queda disponible, indisponible o
+  fallida; no se presenta como NOT_RUN. Los mensajes se asocian a request_id.
+- Propuesta de catalogo publico: se reutiliza `DiagnosticMessage` de errores
+  HTTP; el adaptador compone errores y advertencias a partir de los estados
+  finales de transporte, no de textos de excepciones. MAX_ITERATIONS,
+  NUMERICAL_FAILURE y RECONSTRUCTION_FAILED son errores; los motivos de
+  malla indisponible/fallida y grafica fallida son errores por etapa; grafica
+  indisponible se informa como advertencia. CONSTANT_INTENSITY,
+  ROI_BOUNDARY_CONTACT y MESH_PARTIAL se derivan de metadatos de dominio.
+  Las advertencias de texto libre recibidas de las capas se resumen por
+  etapa como PREVIEW_WARNING, RECONSTRUCTION_WARNING o MESH_WARNING; estas
+  dos ultimas sustituyen tambien las cadenas anidadas en la respuesta.
+  No se inventa un significado de codigos todavia no acordados. Esta
+  propuesta debe acordarse con Interfaz y las capas especializadas. Los
+  codigos tecnicos del diagnostico SOR conservan la regla de PL-03.4a.
+- `a_dto_run_result` compone un DTO con los presupuestos individuales;
+  el endpoint debera utilizar exclusivamente `serializar_run_result_acotado`
+  para enviar los mismos bytes que han sido medidos. El serializador
+  comprueba el largo exacto de `model_dump_json(by_alias=True).encode("utf-8")`
+  (incluye metadatos, historial, Base64 y mensajes). Si la respuesta completa
+  no cabe, intenta omitir la malla disponible, luego solo la grafica disponible,
+  luego ambas, segun corresponda. Se prioriza conservar el diagnostico,
+  mascara y contorno y, entre las salidas secundarias, la grafica numerica
+  cuando cabe. La alternativa que conserva solo malla se prueba tambien.
+  Cada omision usa UNAVAILABLE/PAYLOAD_LIMIT, sin arreglos ni PNG y con
+  mensajes actualizados. No cambia el resultado interno ni reemplaza un
+  motivo de fallo previo. Si no cabe ninguna alternativa, se propaga
+  ResourceLimitError(PAYLOAD_LIMIT) para mapear a HTTP 413 en PL-03.5.
+  Nunca se trunca el historial, ni se recorta o redimensiona la mascara.
+  La comprobacion exacta acota los bytes enviados de RunResultDTO, no la
+  memoria transitoria de serializacion ni el cuerpo de error HTTP.
+- Los modelos son de salida y validacion estructural, no verifican origen
+  autentico de snapshots de clientes. Las pruebas utilizan datos sinteticos
+  y no acreditan ejecucion real de SOR, Random Walker ni Marching Cubes.
+  Siguen pendientes la ruta multipart, el mapeo HTTP, la composicion de
+  las capas reales y las pruebas IN-01/02/03. No se declara PL-03 completo.
