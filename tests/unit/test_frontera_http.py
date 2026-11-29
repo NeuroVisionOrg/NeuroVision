@@ -119,7 +119,7 @@ def _segment_request() -> dict[str, object]:
         ("model", {"beta": -1, "threshold": 0.5}, "INVALID_MODEL_CONFIG"),
         ("roi", {"x_min": -1}, "INVALID_ROI"),
         ("roi", {"i_min": 0}, "MALFORMED_REQUEST"),
-        ("seeds", [], "MALFORMED_REQUEST"),
+        ("seeds", [], "MISSING_SEED_CLASS"),
         ("mode", "4d", "MALFORMED_REQUEST"),
     ],
 )

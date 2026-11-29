@@ -6,6 +6,7 @@ from math import prod
 import numpy as np
 from numpy.typing import NDArray
 
+from contratos.fallos_segmentacion import SelectionCode, SelectionError
 from contratos.geometria import InputGeometry, InputMode
 from contratos.imagen import SeedLabel
 
@@ -77,7 +78,7 @@ class ROI3DSelection:
         _validar_coordenadas(self.origin)
         _validar_coordenadas(self.maximum)
         if any(lo >= hi for lo, hi in zip(self.origin, self.maximum, strict=True)):
-            raise ValueError("la ROI debe tener volumen positivo")
+            raise SelectionError(SelectionCode.INVALID_ROI, "la ROI debe tener volumen positivo")
 
     @property
     def origin(self) -> tuple[int, int, int]:
@@ -132,7 +133,11 @@ class Seed3DSelection:
     def __post_init__(self) -> None:
         coordinates = [seed.position for seed in self.seeds]
         if len(coordinates) != len(set(coordinates)):
-            raise ValueError("no puede haber semillas repetidas en un mismo vóxel")
+            raise SelectionError(
+                SelectionCode.DUPLICATE_SEEDS, "no puede haber semillas repetidas en un mismo vóxel"
+            )
         labels = {seed.label for seed in self.seeds}
         if labels != {SeedLabel.FOREGROUND, SeedLabel.BACKGROUND}:
-            raise ValueError("se necesitan semillas de primer plano y fondo")
+            raise SelectionError(
+                SelectionCode.MISSING_SEED_CLASS, "se necesitan semillas de primer plano y fondo"
+            )
