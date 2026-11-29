@@ -21,8 +21,10 @@ class PreviewOperations(Protocol):
     def previsualizar(self, data: DecodedData) -> PreviewData: ...
 
 
-def _misma_geometria(left: InputGeometry, right: InputGeometry) -> bool:
-    """Compara identidad geometrica sin depender de los DTO HTTP."""
+def misma_geometria(
+    left: InputGeometry, right: InputGeometry, *, incluir_tolerancia: bool = True
+) -> bool:
+    """Compara metadatos exactos; la tolerancia interna no viaja en el DTO."""
     if (left.mode, left.original_shape, left.work_shape, left.source_format) != (
         right.mode,
         right.original_shape,
@@ -37,7 +39,7 @@ def _misma_geometria(left: InputGeometry, right: InputGeometry) -> bool:
         a.spacing_mm == b.spacing_mm
         and a.axis_codes == b.axis_codes
         and a.affine_source == b.affine_source
-        and a.atol_mm == b.atol_mm
+        and (not incluir_tolerancia or a.atol_mm == b.atol_mm)
         and np.array_equal(a.h_original, b.h_original)
         and np.array_equal(a.h_work, b.h_work)
         and np.array_equal(a.t_work_to_original, b.t_work_to_original)
@@ -78,7 +80,7 @@ def previsualizar_datos_verificados(
 ) -> PreviewData:
     """Comprueba que la vista conserva la identidad y la geometria decodificadas."""
     preview = operations.previsualizar(data)
-    if preview.input_id != data.source_digest or not _misma_geometria(
+    if preview.input_id != data.source_digest or not misma_geometria(
         preview.geometry, data.geometry
     ):
         raise RuntimeError("Traduccion devolvio una vista de otro dominio")

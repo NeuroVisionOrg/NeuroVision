@@ -86,8 +86,8 @@ class NormalizationRecordDTO(RequestDTO):
 type SelectionDTO = tuple[ROI2DDTO | ROI3DDTO, tuple[Seed2DDTO | Seed3DDTO, ...]]
 
 
-class RunResultDTO(RequestDTO):
-    """Salida del servidor; no admite snapshots como evidencia autentica."""
+class RunCoreDTO(RequestDTO):
+    """Campos comunes de identidad, geometria y diagnostico v2."""
 
     model_config = ConfigDict(serialize_by_alias=True)
 
@@ -104,20 +104,6 @@ class RunResultDTO(RequestDTO):
     effective_solver: EffectiveSolverDTO
     normalization_record: NormalizationRecordDTO
     solver: SolverDiagnosticDTO
-    reconstruction: ReconstructionDTO
-    mesh: MeshDTO
-    graph: GraphDTO
-    errors: tuple[DiagnosticMessage, ...]
-    warnings: tuple[DiagnosticMessage, ...]
-
-    @model_validator(mode="after")
-    def validar_composicion(self) -> Self:
-        shape = self._validar_seleccion()
-        self._validar_configuracion()
-        self._validar_etapas(shape)
-        if any(m.request_id != self.request_id for m in (*self.errors, *self.warnings)):
-            raise ValueError("mensaje asociado a otra solicitud")
-        return self
 
     def _validar_seleccion(self) -> tuple[int, ...]:
         roi = self.roi.a_dominio()
@@ -160,13 +146,38 @@ class RunResultDTO(RequestDTO):
         if expected != actual:
             raise ValueError("configuracion efectiva incompatible con diagnostico")
 
-    def _validar_etapas(self, shape: tuple[int, ...]) -> None:
-        reconstruction = self.reconstruction
+    def _validar_reconstruccion(
+        self, reconstruction: ReconstructionDTO, shape: tuple[int, ...]
+    ) -> None:
         converged = self.solver.status == SolverStatus.CONVERGED
         if converged != (reconstruction.status != ReconstructionStatus.NOT_RUN):
             raise ValueError("estado de reconstruccion incompatible con SOR")
         if reconstruction.mask is not None and reconstruction.mask.shape != shape:
             raise ValueError("mascara incompatible con forma de ROI")
+
+
+class RunResultDTO(RunCoreDTO):
+    """Salida del servidor; no admite snapshots como evidencia autentica."""
+
+    model_config = ConfigDict(serialize_by_alias=True)
+
+    reconstruction: ReconstructionDTO
+    mesh: MeshDTO
+    graph: GraphDTO
+    errors: tuple[DiagnosticMessage, ...]
+    warnings: tuple[DiagnosticMessage, ...]
+
+    @model_validator(mode="after")
+    def validar_composicion(self) -> Self:
+        shape = self._validar_seleccion()
+        self._validar_configuracion()
+        self._validar_etapas(shape)
+        if any(m.request_id != self.request_id for m in (*self.errors, *self.warnings)):
+            raise ValueError("mensaje asociado a otra solicitud")
+        return self
+
+    def _validar_etapas(self, shape: tuple[int, ...]) -> None:
+        self._validar_reconstruccion(self.reconstruction, shape)
         self._validar_estado_malla()
 
     def _validar_estado_malla(self) -> None:

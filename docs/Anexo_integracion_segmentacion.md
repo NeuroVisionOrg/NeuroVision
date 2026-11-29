@@ -330,3 +330,66 @@ Primer subbloque de la respuesta HTTP v2 de PL-03. No corresponde a PL-04
   implementaciones reales, integrar Interfaz y ejecutar pruebas completas
   en el entorno bloqueado y CI oficial. La ruta con dobles no es evidencia
   de segmentacion efectiva ni validacion clinica.
+
+### PL-04.1a: snapshot reenviado y validacion estructural
+
+- `RunCoreDTO` reutiliza los campos y validaciones comunes de `RunResultDTO`
+  y `RunSnapshotDTO`. No se cambia el contrato HTTP v2 de segmentacion.
+  El snapshot incluye identidad, geometria, seleccion, configuracion efectiva,
+  normalizacion, diagnostico y reconstruccion; excluye malla, grafica, mensajes
+  globales, vector solucion y probabilidades. Las metricas opcionales para CSV
+  se incorporaran al definir su contrato en PL-04.2/3.
+- Para CSV de diagnostico se permite reenviar `mask=null` y
+  `boundary_mask=null` aun con reconstruccion OK, conservando su estado y
+  `touches_boundary`. No implica que haya una mascara validada disponible.
+  Una reconstruccion no ejecutada o fallida conserva su estado sin arreglos.
+  Evaluacion y PNG exigiran una mascara validada, ademas de la comprobacion
+  contra el archivo original; la omision de arreglos no habilita dichas rutas.
+- `parsear_run_snapshot` acota el JSON antes de parsearlo con Pydantic estricto;
+  `validar_snapshot` aplica los limites de dominio, ROI, semillas, incognitas,
+  iteraciones y bytes de arreglo antes de decodificar. Reutiliza `SpatialGeometry`
+  e `InputGeometry` con margen geometrico explicito de Control; no acepta
+  tolerancia geometrica elegida por el cliente. Los arreglos binarios locales
+  validados son booleanos y de solo lectura. Se comprueban semillas exactas,
+  contacto de frontera y pertenencia del contorno al primer plano, sin generar
+  nuevos resultados ni recalcular el contorno.
+- `SnapshotValidado` acredita coherencia estructural, no autenticidad ni
+  correspondencia con el original. No reconstruye A,b, probabilidades ni
+  SolverResult con una solucion ficticia. No recalcula SOR ni calcula Dice/IoU.
+  PL-04.1b comprobara archivo, identidad, version de preparacion y geometria;
+  el mapeo HTTP, la revalidacion de referencias y los presupuestos de respuestas
+  y archivos de exportacion se completaran en los subbloques posteriores.
+  No confiar en textos de advertencia reenviados para logs o exportacion.
+- Decision propuesta: separar la omision de arreglos del estado numerico y
+  reutilizar las tolerancias de admision geometricas de Control. Los valores de
+  produccion y los limites reales de los JSON de snapshot siguen pendientes de
+  medicion y acuerdo. Pruebas sinteticas, no evidencia de evaluacion o exportacion
+  funcional ni de autenticidad del snapshot.
+
+### PL-04.1b: revalidacion del origen
+
+- `SnapshotValidado.identidad` proyecta hash, version de preparacion y
+  geometria a `IdentidadResultado`, sin dependencia HTTP en casos de uso.
+  `revalidar_origen` comprueba el presupuesto de archivo y formas, reutiliza
+  `leer_datos_verificados` (SHA-256 antes de leer, limites de lectura y datos
+  decodificados), coteja geometria completa y vuelve a solicitar la vista para
+  comprobar la version de preparacion. No prepara ROI, no construye A,b, no
+  ejecuta SOR, no recalcula mascara ni usa la referencia.
+- Decision propuesta: los campos serializados de identidad geometrica se
+  comparan exactamente, sin remuestreo ni tolerancia de cotejo adicional. La
+  tolerancia interna de admision de `SpatialGeometry` no es un campo del DTO;
+  cada geometria se valida con su propia politica explicita. La comparacion
+  entre lector y vista sigue incluyendo dicha tolerancia interna. Un cambio
+  de hash, geometria o version declarados provoca `InputMismatchError`; una
+  inconsistencia interna del puerto conserva `RuntimeError`. Se propagan los
+  errores tipados del lector y los de limites sin sustituirlos por otro codigo.
+- `OrigenRevalidado` conserva los datos y la vista del mismo archivo en la
+  solicitud para reutilizarlos en evaluacion/PNG sin nueva lectura. La vista
+  uint8 interna se acota por la forma ya verificada; no se serializa aqui.
+  No se acredita autenticidad del snapshot, normalizacion declarada, digest
+  del sistema, pertenencia a paciente ni procedencia de la mascara. Los casos
+  de uso posteriores exigiran mascara mediante `exigir_mascara` antes de
+  invocar la lectura cuando corresponda; CSV diagnostico no usa este puerto.
+- Pruebas con dobles 2D/3D: coincidencia, limites antes de leer, errores del
+  lector, cambios de formato/forma/afines/espaciado/transformacion/procedencia,
+  version y respuesta de vista incoherente. Sin datos medicos ni solver real.
