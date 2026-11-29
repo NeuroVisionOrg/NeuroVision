@@ -33,14 +33,38 @@ def matriz_a_imagen(matriz: NDArray[np.float32]) -> Image.Image:
     return Image.fromarray(pixeles)
 
 
-def leer_png_gris(ruta: Path) -> NDArray[np.float32]:
-    """Lee un archivo PNG en escala de grises de 8 bits y devuelve su matriz normalizada."""
-    with Image.open(ruta, formats=("PNG",)) as imagen:
+def _leer_pixeles_grises(imagen: Image.Image) -> NDArray[np.float32]:
+    """Valida una imagen abierta y obtiene sus intensidades grises normalizadas."""
+    if imagen.mode not in ("L", "RGB"):
+        raise ValueError("Se esperaba una imagen de 8 bits en modo L o RGB.")
+
+    if "transparency" in imagen.info:
+        raise ValueError("La imagen declara transparencia y no se admite.")
+
+    if imagen.getexif().get(274, 1) != 1:
+        raise ValueError("La orientación EXIF de la imagen no se admite.")
+
+    if imagen.mode == "L":
         return imagen_a_matriz(imagen)
+
+    rojo, verde, azul = imagen.split()
+    if not (
+        np.array_equal(np.asarray(rojo), np.asarray(verde))
+        and np.array_equal(np.asarray(rojo), np.asarray(azul))
+    ):
+        raise ValueError("La imagen contiene color. Se requieren canales RGB iguales.")
+
+    return imagen_a_matriz(rojo)
+
+
+def leer_png_gris(ruta: Path) -> NDArray[np.float32]:
+    """Lee un PNG gris y devuelve su matriz normalizada."""
+    with Image.open(ruta, formats=("PNG",)) as imagen:
+        return _leer_pixeles_grises(imagen)
 
 
 def cargar_png_gris(ruta: Path) -> ImageData:
-    """Carga un PNG gris de 8 bits y documenta cómo se normalizaron sus píxeles."""
+    """Carga un PNG gris y documenta cómo se normalizaron sus píxeles."""
     return ImageData(
         pixels=leer_png_gris(ruta),
         source_format="PNG",
@@ -49,16 +73,13 @@ def cargar_png_gris(ruta: Path) -> ImageData:
 
 
 def cargar_imagen_gris(ruta: Path) -> ImageData:
-    """Carga un JPEG o PNG de 8 bits en modo L o RGB y devuelve sus datos normalizados."""
-    with Image.open(ruta, formats=("JPEG", "PNG")) as original:
-        if original.mode not in ("L", "RGB"):
-            raise ValueError("Se esperaba una imagen de 8 bits en modo L o RGB.")
-
-        formato = original.format
+    """Carga desde una ruta local un JPEG o PNG gris para uso interno."""
+    with Image.open(ruta, formats=("JPEG", "PNG")) as imagen:
+        formato = imagen.format
         if formato is None:
             raise ValueError("No se pudo identificar el formato de la imagen.")
 
-        pixeles = imagen_a_matriz(original.convert("L"))
+        pixeles = _leer_pixeles_grises(imagen)
 
     return ImageData(
         pixels=pixeles,
