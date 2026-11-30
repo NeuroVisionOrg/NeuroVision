@@ -95,7 +95,7 @@ def _configurar(caso: CasoHTTP) -> ConfiguracionSegmentacionHTTP:
     )
 
 
-def capturar(caso: CasoHTTP) -> dict[str, Any]:
+def capturar(caso: CasoHTTP, *, limits: ResourceLimits | None = None) -> dict[str, Any]:
     """Captura el JSON exacto en significado, sin editar los DTO de salida."""
     ordinal = _CASOS.index(caso) + 1
     request_id = UUID(int=ordinal, version=4)
@@ -112,7 +112,7 @@ def capturar(caso: CasoHTTP) -> dict[str, Any]:
         request["request_id"] = str(request_id)
         request["input_id"] = sha256(content).hexdigest()
         request["solver"]["omega"] = caso.omega
-    app = create_app(_limites(), segmentation=_configurar(caso))
+    app = create_app(_limites() if limits is None else limits, segmentation=_configurar(caso))
     # Solo se fija el UUID de ejecucion. El endpoint y sus serializadores son reales.
     with pytest.MonkeyPatch.context() as monkeypatch:
         monkeypatch.setattr(ejecucion_segmentacion, "uuid4", lambda: run_id)
@@ -145,14 +145,14 @@ def capturar(caso: CasoHTTP) -> dict[str, Any]:
     }
 
 
-def generar_ejemplos() -> dict[str, Any]:
+def generar_ejemplos(*, limits: ResourceLimits | None = None) -> dict[str, Any]:
     """No escribe archivos ni requiere una API en ejecucion."""
     return {
         "format": "neurovision-http-examples-v1",
         "contract_version": "2",
         "scope": "PL05.2a.1",
         "notice": "Control HTTP real con dobles; no son resultados de segmentacion real.",
-        "examples": [capturar(caso) for caso in _CASOS],
+        "examples": [capturar(caso, limits=limits) for caso in _CASOS],
     }
 
 

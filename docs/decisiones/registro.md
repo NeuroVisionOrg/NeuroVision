@@ -1,5 +1,7 @@
 # Registro de decisiones y estado de partida
-Versión 1.9 | 26 de noviembre de 2026
+Versión 2.0 | 29 de noviembre de 2026
+
+Se conserva el historial hasta v1.9. La sección de decisiones del 29 de noviembre prevalece donde corresponda.
 
 ## Decisiones vigentes
 | Decisión | Estado | Fundamento |
@@ -108,3 +110,27 @@ La rama local de alineación se creó correctamente desde `3f9d65c`, según la s
 - Antes del cierre arquitectónico se registran 215 pruebas unitarias/de arquitectura de Python y 3 pruebas Vitest aprobadas, Ruff y mypy del código del proyecto sin errores, 3 reglas Import Linter respetadas y compilación frontend correcta. No se acredita aún CI completo ni ejecución oficial para H1.
 - Se documenta la evaluación de dependencias en [Anexo_compatibilidad_3D.md](../Anexo_compatibilidad_3D.md), incluidas advertencias de deprecación y el diagnóstico adicional de mypy no aprobado. No se modifica el alcance ni se relajan controles.
 - Para el cierre de H1 se incorporan restricciones de importación de NiBabel y scikit-image por responsabilidad de capa. La validación de estas nuevas reglas y la revisión por los responsables están pendientes; no se acredita un nuevo resultado de CI con esta modificación.
+
+## Decisiones ratificadas por el líder (29 de noviembre de 2026)
+
+**Autoridad:** liderazgo de Control y Arquitectura. En la conversación del proyecto del 29 de noviembre, el líder ratificó expresamente las cinco propuestas presentadas. No son decisiones nuevas del profesor ni una aprobación de una implementación específica. Se registran para orientar las entregas y revisiones posteriores, sin modificar las fuentes originales del docente.
+
+| ID | Decisión confirmada | Aplicación y límites |
+|---|---|---|
+| NV-DEC-20261129-01 | Autorizar el rechazo conservador y tipado de sistemas cuya SPD efectiva no pueda garantizarse numéricamente. | Traducción debe justificar la seguridad del sistema CSR representado en float64 antes de entregarlo a SOR. Documentar el alcance del criterio, sus rechazos y la conservación de casos ordinarios. No basta la positividad teórica de los pesos. El método de comprobación concreto no queda preaprobado. |
+| NV-DEC-20261129-02 | Admitir solo imágenes estáticas; no admitir PNG animados (APNG). | No seleccionar silenciosamente un cuadro ni interpretar la animación como volumen. En el lector 2D actual, comprobar el rechazo de APNG; en DT-02, aplicar la política en la entrada real por bytes. No excluye volúmenes NIfTI 3D estáticos admitidos por el alcance. |
+| NV-DEC-20261129-03 | Autorizar entregas incrementales coherentes, probadas y compatibles con los contratos. | PR #7 puede integrar el núcleo interno 2D sin terminar toda Traducción y Servicios, una vez resueltas sus observaciones y acreditado el CI oficial. No publicar operaciones incompletas como funcionalidad del producto. |
+| NV-DEC-20261129-04 | Preservar Random Walker; prohibir cambios de pesos, epsilon, regularización o alteraciones del modelo sin aprobación explícita. | No modificar beta, tolerancias, semillas, diagonales ni probabilidades para ocultar fallos. Si una modificación matemática fuese necesaria, justificarla y acordarla antes de implementarla. SOR sigue siendo el único solver productivo. |
+| NV-DEC-20261129-05 | Priorizar la integración funcional 2D antes de la 3D, conservando ambas como alcance obligatorio. | Orden de integración, no reducción del alcance ni cambio de responsables. El trabajo especializado 3D puede avanzar en paralelo; ambos modos usarán el mismo SOR. |
+
+### Aplicación inmediata al PR #7
+
+- NV-TR-007-R2-01: rechazar los contraejemplos singulares/indefinidos de la revisión R2 y justificar la estrategia dispersa. Se mantiene `INVALID_WEIGHTS` para pesos no válidos y el criterio de revisión `INVALID_SYSTEM` para matrices inválidas después de ensamblar, utilizando el contrato existente. La técnica de implementación deberá revisarse con Control.
+- NV-TR-007-R2-03: rechazar los PNG corruptos reproducidos y los PNG animados. Conservar los controles válidos del lector. El alcance completo de la admisión por bytes, profundidad original y recursos se verifica en DT-02; no se afirma que `Image.verify()` cubra toda corrupción posible.
+- NV-TR-007-R2-02: incorporar develop vigente, conservar los fixtures y oráculos, acreditar pruebas locales y CI oficial manual del HEAD final antes de fusionar.
+- Después del incremento interno 2D, priorizar operaciones públicas de Traducción y Servicios necesarias para el flujo real 2D, sin abandonar el trabajo 3D.
+
+### Configuración piloto sintética (PL05.2c.3)
+
+- Se registra el perfil explícito y la evidencia de compatibilidad en [Anexo_configuracion_piloto.md](../Anexo_configuracion_piloto.md). Los valores son provisionales para ensayos sintéticos, no límites definitivos de producción ni una nueva decisión del docente. No se han medido todavía PF-01/02/03 ni acreditado la composición productiva.
+- La actualización traslada las decisiones confirmadas en el registro de Fuentes del proyecto v1.1; no cambia los responsables ni las fuentes originales. La incorporación al repositorio se somete a revisión y CI del PR correspondiente.
