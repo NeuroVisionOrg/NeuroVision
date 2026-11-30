@@ -3,7 +3,11 @@
 from collections.abc import Sequence
 from logging import getLogger
 
+from python_multipart.exceptions import FormParserError
+from python_multipart.multipart import MultipartParser, parse_options_header
+from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import MutableHeaders
+from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -59,6 +63,40 @@ async def _recibir_acotado(
         return {"type": "http.request", "body": data, "more_body": False}
 
     return replay
+
+
+def _verificar_cierre_multipart(content_type: str, body: bytes) -> None:
+    """Exige la notificacion de fin del parser; finalize puede no validarla."""
+    completed = False
+
+    def on_end() -> None:
+        nonlocal completed
+        completed = True
+
+    try:
+        _, options = parse_options_header(content_type)
+        boundary = options.get(b"boundary")
+        if not boundary:
+            raise RequestContractError(MALFORMED)
+        parser = MultipartParser(boundary, {"on_end": on_end})
+        consumed = parser.write(body)
+        parser.finalize()
+    except (FormParserError, UnicodeError):
+        raise RequestContractError(MALFORMED) from None
+    if not completed or consumed != len(body):
+        raise RequestContractError(MALFORMED)
+
+
+async def validar_multipart_completo(request: Request) -> None:
+    """Preflight sin temporales, sobre el cuerpo ya acotado por HTTPBoundary.
+
+    Ejecutar dentro del cupo y antes de request.form. Request conserva el
+    cuerpo para el parser de Starlette; no se reemplaza su admision ni cierre.
+    """
+    body = await request.body()
+    await run_in_threadpool(
+        _verificar_cierre_multipart, request.headers.get("content-type", ""), body
+    )
 
 
 def _respuesta_error(error: ResourceLimitError | RequestContractError) -> JSONResponse:
