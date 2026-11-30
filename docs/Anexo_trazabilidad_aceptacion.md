@@ -1,6 +1,6 @@
 # PL05.2d.1 - Matriz de trazabilidad de aceptación
 
-**Versión:** 1.0, fotografía del 29 de noviembre de 2026 (hora de Colombia).
+**Versión:** 1.1, corrección R1 del PR #12; fotografía del 29 de noviembre de 2026 (hora de Colombia).
 **Base de evidencia:** `develop`, merge del PR #11, `e5f5dc7cece697e6afcd0cb524f9eecfe1c037e8`.
 
 Esta matriz complementa la cobertura de diseño de la sección 7 del
@@ -35,7 +35,7 @@ Los identificadores E01-E13 son referencias locales de este anexo, no claves de
 Jira ni nuevos casos de prueba. Los archivos se identifican por su ruta en el
 repositorio. La base es la misma para todas las referencias. El estado agregado
 proviene de las ejecuciones locales reportadas por el líder; los resultados
-individuales y sus condiciones se detallarán en PL05.2d.2. Los nombres de los
+individuales y sus condiciones constan en el [registro PL05.2d.2](Anexo_registro_evidencias.md). Los nombres de los
 archivos describen el alcance comprobable, no certifican por sí solos el criterio.
 
 | ID | Evidencia existente | Qué aporta / qué no acredita |
@@ -63,7 +63,7 @@ ya asignadas; Control coordina y todos verifican integración y aceptación.
 
 | ID / prioridad | Casos principales | Evidencia | Estado | Responsable / cierre necesario |
 |---|---|---|---|---|
-| RF-01 / O - Carga 2D | TR-01, UI-01, IN-01 | E02, E09, E10 | BLOQUEADA | Yenderson/Johan: lectura por bytes, integridad y formato real (incluido APNG), dimensiones y visor. PR #7 no integrado. |
+| RF-01 / O - Carga 2D | TR-01, UI-01, IN-01 | E02, E09, E10 | BLOQUEADA | Yenderson/Johan: lectura por bytes, integridad y formato real (incluido el rechazo de APNG), dimensiones y visor. PR #7 no integrado. |
 | RF-02 / O - Carga 3D | TR-02/03, UI-01, IN-02 | E02, E10, E11 | BLOQUEADA | Yenderson/Johan: lector NIfTI, escala, RAS+, geometrías rechazadas y visor. |
 | RF-03 / O - Visor y cortes | UI-01/02, TR-03, AC-02 | E03, E10, E12 | PARCIAL | Johan/Yenderson: navegar cortes, zoom/pan reversible y correspondencia real FX-03/04. |
 | RF-04 / O - ROI | UI-02, CT-02, TR-08 | E03, E08, E10 | PARCIAL | Johan/Jherson/Yenderson: selección real 2D/3D, origen y recorte correcto. |
@@ -98,14 +98,14 @@ ya asignadas; Control coordina y todos verifican integración y aceptación.
 | Caso | Casos principales | Evidencia parcial | Aceptación pendiente |
 |---|---|---|---|
 | CU-01 | IN-01/03, AC-01/03 | E02-E05, E08-E10, E12 | Flujo 2D real FX-01/03, fallos y navegador; casos reales después de admisión. |
-| CU-02 | IN-02/03, AC-02/03 | E02-E05, E08-E12 | Flujo 3D real FX-02/05, geometría FX-04, malla y navegador. |
+| CU-02 | IN-02/03, AC-02/03 | E02-E05, E08-E12 | Flujo 3D real FX-02/05, reconstrucción y exportación desplazadas FX-04, malla y navegador. |
 | CU-03 | MT-08, CT-09, UI-05/07, IN-04, PF-01 a PF-04 | E04, E05, E09, E10 | Único SOR, diagnóstico y comparación reproducible. |
 | CU-04 | TR-09, SV-03, CT-08, IN-04, AC-03 | E06, E09, E10, E13 | Referencias compatibles, métricas reales y evaluación independiente. |
 | CU-05 | SV-05/06, CT-08, IN-01/02/04, AC-01/02 | E07, E09 | CSV/PNG reales asociados a la ejecución seleccionada y descargables. |
 
 Los cinco casos de uso están bloqueados para aceptación completa. Las
 alternativas y excepciones de cada CU se conservan en su documento canónico;
-PL05.2d.3 deberá ejercitarlas, no solo recorrer el camino exitoso.
+El [protocolo PL05.2d.3](Anexo_protocolo_aceptacion.md) especifica subcasos para ejercitarlas; siguen pendientes de ejecución.
 
 ## 6. Contratos y reglas comunes de interacción
 
@@ -159,8 +159,9 @@ PL05.2d.3 deberá ejercitarlas, no solo recorrer el camino exitoso.
   sistemas cuya SPD efectiva no pueda garantizarse y la exclusión de APNG.
 
 El [registro de evidencias PL05.2d.2](Anexo_registro_evidencias.md) complementa
-esta matriz con procedencia, resultados y cierres por caso del plan. PL05.2d.3
-concretará el protocolo de aceptación. Actualizar esta fotografía por PR con
+esta matriz con procedencia, resultados y cierres por caso del plan. El
+[protocolo PL05.2d.3](Anexo_protocolo_aceptacion.md) concreta los recorridos
+y alternativas sin acreditarlos todavía. Actualizar esta fotografía por PR con
 cada cambio comprobado, conservando el historial; no sustituir la ERS ni cerrar
 requisitos por contar pruebas o filas. No introducir datos médicos, resultados
 ficticios ni claves Jira sin verificar.

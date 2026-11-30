@@ -1,13 +1,13 @@
 # PL05.2d.2 - Registro de evidencias de verificación
 
-**Versión:** 1.0, 29 de noviembre de 2026 (hora de Colombia).
+**Versión:** 1.1, corrección R1 del PR #12 (29 de noviembre de 2026, hora de Colombia).
 **Base de referencia:** merge de PR #11 en `develop`, `e5f5dc7cece697e6afcd0cb524f9eecfe1c037e8`.
 **Responsabilidad:** Jherson coordina el registro; cada integrante aporta la evidencia de sus entregas.
 
 Complementa la [matriz de trazabilidad](Anexo_trazabilidad_aceptacion.md) y las
 secciones 4, 6, 7 y 9 del [plan de pruebas](plan_pruebas.md). No modifica sus
 criterios ni prioridades. Se mantiene el catálogo E01-E13, sin duplicar la ERS.
-Los IDs R01-R05 de este registro identifican evidencias, no tareas Jira.
+Los IDs R01-R06 de este registro identifican evidencias, no tareas Jira.
 
 ## 1. Evidencias registradas y procedencia
 
@@ -17,13 +17,45 @@ Los IDs R01-R05 de este registro identifican evidencias, no tareas Jira.
 | R02 | 29-11-2026 / líder | Misma rama, incrementos previos al commit | 110 focalizadas de configuración/recursos/arquitectura; 48 focalizadas de compatibilidad (17 nuevas y 31 de fixtures HTTP). CI completo final R01 incorpora las correcciones de Ruff y finales de línea | Las 26 situaciones HTTP usan dobles; las dos pruebas nuevas NIfTI verifican archivos sintéticos y presupuestos, no lector del producto. |
 | R03 | 29-11-2026 / revisión técnica asistida | Reconstrucción local de la base con los parches anteriores; siete archivos de pruebas comparados por hash con el merge de #11; Linux, Python 3.13.5 | Reejecución focalizada de los siete archivos de la sección 2: 215 aprobados, cero fallos/errores/omitidos | Solo se verificó identidad de los siete archivos y fuentes documentales seleccionadas; dependencias y resto de la reconstrucción no acreditados como copia byte a byte del commit. No equivale a CI oficial. |
 | R04 | 29-11-2026 / verificación remota | [PR #11](https://github.com/NeuroVisionOrg/NeuroVision/pull/11): head `d4d4e0a`, base `0d6055d`, merge `e5f5dc7` | PR cerrado y fusionado; comparación del merge con `develop` idéntica al preparar la matriz | Verificación de integración e identidad, no ejecución de pruebas. `main.py` y APIs especializadas aún sin composición real. |
-| R05 | 29-11-2026 / líder | PR #11, workflow oficial reportado favorable | Reporte del líder de todos los jobs en verde antes del merge | PENDIENTE anexar URL/log del run, inputs `pruebas=todo`, HEAD/base evaluados, actor y resultado de los seis jobs. No inferir estos datos del merge. |
+| R05 | 29-11-2026 / líder; comprobación remota R1 | [CI oficial PR #11, run 46327646727](https://github.com/NeuroVisionOrg/NeuroVision/actions/runs/46327646727), `develop`, candidato temporal `63cc95c8793177f2db2a92b1769216fc90a8dff1` | Seis jobs `success`; logs: 1087 unitarias/arquitectura, 245 integración, 3 frontend; 1335 total y cinco contratos Import Linter conservados. Identidades y procedencia detalladas abajo. | No sumar R01/R02/R03/R05; R05 es otra ejecución del candidato de #11, no el CI del #12 ni aceptación productiva. |
+| R06 | 29-11-2026 / líder | Rama `docs/acceptance-traceability`, antes del primer commit de #12; cuatro archivos documentales (+640/-0), correspondientes a `b686e846b0491ef14f3ff6b75bbbb8bdb590f41a` | Salida de terminal de `bash scripts/ci-local.sh todo`: 1087 unitarias/arquitectura, 245 integración, 3 frontend; cinco contratos y todos los controles aprobados. | Reporte local aportado en conversación; no incluye XML por nodeid ni SHA impreso durante el CI. No corresponde al HEAD posterior a R1 ni sustituye el CI oficial de #12. |
 
 La salida R01 incluye 51 advertencias en Python unitarias/arquitectura y una en
 integración, asociadas a Starlette y scikit-image; no se ocultan ni justifican
 un cambio de lockfile en este incremento. El hook de rama protegida se omitió
 por el procedimiento local existente. El resto de hooks terminó aprobado.
 Los CI históricos de otras bases permanecen en sus documentos originales.
+
+### R05: identidad del CI oficial recuperado
+
+La revisión R1 aportó el enlace de ejecución; se reconsultaron directamente
+los seis jobs y los logs de validación, Python, integración, frontend y
+resumen. La validación y comprobación del candidato se ejecutaron el 29 de
+noviembre hacia las 19:14, hora de Colombia (30 de noviembre 00:14 UTC).
+
+| Dato | Evidencia |
+|---|---|
+| Evento / modalidad | `workflow_dispatch`, `pruebas=todo`, según la auditoría aportada y coherente con el workflow exclusivamente manual y los seis jobs ejecutados. |
+| Actor, disparador y ref | `jhersonsanchez905-art` (actor y triggering actor), `refs/heads/develop` en log de autorización. |
+| PR y SHA de revisión | #11, `d4d4e0a7df8dbcf02250b97fa5bfb4c1f1b0cdbd`. |
+| Base evaluada | `0d6055da15ef6e4908a6a5e469e297a10f516325`. |
+| Candidato temporal | `63cc95c8793177f2db2a92b1769216fc90a8dff1`; checkout de `refs/pull/11/merge` y validación de padres en los logs. |
+| Merge definitivo (R04) | `e5f5dc7cece697e6afcd0cb524f9eecfe1c037e8`; no es el SHA temporal. |
+| [Autorizar y comprobar PR](https://github.com/NeuroVisionOrg/NeuroVision/actions/runs/46327646727/job/141550035019) | success |
+| [Python, contratos y arquitectura](https://github.com/NeuroVisionOrg/NeuroVision/actions/runs/46327646727/job/141550063986) | success; 1087 aprobadas, 51 advertencias; cinco contratos respetados. |
+| [Integración HTTP y contratos](https://github.com/NeuroVisionOrg/NeuroVision/actions/runs/46327646727/job/141550064038) | success; 245 aprobadas, una advertencia. |
+| [TypeScript, lint, Vitest y build](https://github.com/NeuroVisionOrg/NeuroVision/actions/runs/46327646727/job/141550063947) | success; 3 aprobadas. |
+| [Verificaciones de archivos y commits](https://github.com/NeuroVisionOrg/NeuroVision/actions/runs/46327646727/job/141550064011) | success |
+| [Resultado de validación completa](https://github.com/NeuroVisionOrg/NeuroVision/actions/runs/46327646727/job/141550292931) | success; log confirma los cinco jobs precedentes. |
+
+La auditoría aportada informa que candidato temporal y merge definitivo
+comparten el árbol `630ca78e75b135edc294077fe3279086eade52e0`. Se conserva
+como dato de esa auditoría: la reconsulta de commits mediante el conector no
+expuso sus árboles, por lo que no se verificó de nuevo ese hash. Para una
+comprobación independiente, si ambos objetos están disponibles, consultar
+`git show -s --format=%T <sha>` para cada commit. No inferir identidad de
+árboles a partir de recuentos. Guardar el enlace y logs autorizados fuera de
+Git; esta evidencia no acredita el candidato corregido del PR #12.
 
 ## 2. Reejecución focalizada R03
 
@@ -41,6 +73,22 @@ pruebas de la base; sus blobs Git coincidieron con el candidato de referencia.
 | [tests/unit/test_perfil_piloto_fixtures.py](../tests/unit/test_perfil_piloto_fixtures.py) | 14 | Presupuestos y DTO de selección/vista de fixtures. |
 | [tests/integration/test_perfil_piloto_http.py](../tests/integration/test_perfil_piloto_http.py) | 1 | Igualdad del paquete de 26 escenarios HTTP con límites originales y piloto. |
 | **Total** | **215** | Verificación independiente y parcial. |
+
+Identidades de los blobs en la base `e5f5dc7` (reconsultadas para R1):
+
+| Archivo | Git blob SHA-1 |
+|---|---|
+| `tests/architecture/test_dependencias.py` | `77ebad198c4b859172da941d6356fa0384f159f7` |
+| `tests/unit/test_preparacion_segmentacion.py` | `404b809784e92632b3b775ee496c833f91f87cd0` |
+| `tests/unit/test_previsualizacion_control.py` | `49b038e1c53a101e96cb7b212d16494dd966aaa4` |
+| `tests/unit/test_reconstruccion.py` | `9d5aa19e3933d8bf37f3626c1cdaab67acb085a7` |
+| `tests/unit/test_solver_config.py` | `29e3ed2ac4e13a9a5831e8316ad3c9173e58e5b7` |
+| `tests/unit/test_perfil_piloto_fixtures.py` | `6956ceeafa2b14ed7dadbcd7562aff860126db1f` |
+| `tests/integration/test_perfil_piloto_http.py` | `e26c40cd54c91c5de98ee1c60b75e915fe061d5f` |
+
+No se dispone aquí del XML ni del log original de R03 por nodeid; el recuento
+se conserva como evidencia histórica de revisión, no como informe recuperado.
+La coincidencia de hashes no prueba por sí sola la ejecución de un caso.
 
 Entorno de R03: NumPy 2.3.5, SciPy 1.17.0, pytest 9.0.2, FastAPI 0.128.2,
 Pydantic 2.13.5, Pillow 12.3.0, HTTPX 0.28.1, Starlette 0.50.0, scikit-image
@@ -78,7 +126,7 @@ y naturaleza de las pruebas; no implican que cada criterio haya sido aprobado.
 | Caso / prioridad | Evidencia y resultado disponible | Estado del caso / cierre necesario |
 |---|---|---|
 | UI-01 / P0 | E02/E10, R01/R03: vista y forma transportadas por Control con fixtures. | BLOQUEADA: carga, visor, navegación de cortes y errores reales. |
-| UI-02 / P0 | E03/E10/E12, R01/R03: dos pruebas TS de coordenadas y oráculos FX-03/04; no interacción del visor. | PARCIAL: zoom/pan, inversa, selección y cambio de corte en navegador. |
+| UI-02 / P0 | E03/E10/E12: R01 incluye dos pruebas TS de coordenadas; R03 solo comprobaciones Python de preparación y transporte de oráculos FX-03/04. Ninguna ejecuta la interacción del visor. | PARCIAL: zoom/pan, inversa, selección y cambio de corte en navegador. |
 | UI-03 / P0 | E02/E03, R01/R03: validación de clases, límites y parámetros en contratos. | BLOQUEADA: edición, eliminación, persistencia por corte y validación frontend. |
 | UI-04 / P0 | E05/E10/E11, R01: DTO y compatibilidad geométrica de malla. | BLOQUEADA: máscara real, exterior no evaluado y malla interactiva. |
 | UI-05 / P0 | E04/E05/E09, R01/R03: diagnóstico y estados diferenciados en contratos/HTTP con dobles. | BLOQUEADA: estados visibles, errores y no publicar máscara inválida. |
@@ -98,13 +146,13 @@ y naturaleza de las pruebas; no implican que cada criterio haya sido aprobado.
 | CT-07 / P0 | E08/E09, R01/R02/R03: presupuestos, 503/cupo, cierre y lectura fuera del event loop con doble de preview. | PARCIAL: expansión limitada en lector real, servicios, medición de memoria y tiempo. |
 | CT-08 / P1 | E06/E07/E09, R01/R03: revalidación y asociación de snapshots, rutas con dobles sin SOR; CSV de diagnóstico. | PARCIAL: referencia y exportación reales con selección correcta; no autenticidad del snapshot. |
 | CT-09 / P0 | E04/E09, R01/R03: `test_digest_canonico_es_reproducible_y_sensible_a_datos`; escenarios con identidades fijadas. | PARCIAL: mismo sistema real para distintos omega, run_id nuevos y pruebas de asociación en UI. |
-| CT-10 / P0 | E01/E08/E13, R01/R03: no-store en preview, errores públicos y cierre; controles de secretos locales. | PARCIAL: revisar logs, temporales, datos de sesión y nombres con operaciones y datos autorizados. |
+| CT-10 / P0 | E01/E08/E13: no-store en preview, errores públicos y cierre en R01/R03; controles de secretos en R01/R05, no en R03. | PARCIAL: revisar logs, temporales, datos de sesión y nombres con operaciones y datos autorizados. |
 
 ### Traducción de Datos - Yenderson
 
 | Caso / prioridad | Evidencia y resultado disponible | Estado del caso / cierre necesario |
 |---|---|---|
-| TR-01 / P0 | E02/E10, R01/R03: contratos de entrada y fixtures PNG/JPEG/negativos; no lector por bytes integrado. | BLOQUEADA: decodificación escalar, integridad, profundidad, APNG y rechazos tipados. |
+| TR-01 / P0 | E02/E10: R01 incluye contratos y fixtures de entrada; R03 comprueba preparación y transporte de PNG y oráculos 3D, no decodificación JPEG ni admisión real. | BLOQUEADA: decodificación escalar, integridad, profundidad, rechazo de APNG y demás rechazos tipados. |
 | TR-02 / P0 | E10/E11, R01/R02: NiBabel y paquetes NIfTI; afines, escala y negativos como fixtures. | PARCIAL: lector real `.nii/.nii.gz`, límites antes de expandir y todas las admisiones/rechazos. |
 | TR-03 / P0 | E03/E10/E11, R01/R03: oráculo FX-04 y geometría; compatibilidad de permutación/inversión. | PARCIAL: aplicar orientación, escala, afín y cortes en Traducción real. |
 | TR-04 / P0 | E03/E10, R01/R03: contexto/registro de normalización y oráculo FX-04. | BLOQUEADA: min-max de ROI completa, constante y vista independiente en datos reales. |
@@ -120,7 +168,7 @@ y naturaleza de las pruebas; no implican que cada criterio haya sido aprobado.
 |---|---|---|
 | MT-01 / P0 | E04/E10, R01/R03: contrato LinearSystem y oráculos analíticos. | BLOQUEADA: ejecutar el mismo resolver_sor real sobre FX-01/02. |
 | MT-02 / P0 | E04/E10, R01: valor esperado de un barrido en el plan; no se observó un barrido productivo. | BLOQUEADA: comprobar orden, actualización y residuo con x0 cero y no cero. |
-| MT-03 / P0 | E04, R01/R03: `test_solver_config.py` y `test_sistema.py` cubren precondiciones. | PARCIAL: comprobar rechazo en entrada efectiva de SOR sin comenzar barridos. |
+| MT-03 / P0 | E04: R01 incluye `test_solver_config.py` y `test_sistema.py`; R03 reejecuta solo el primero para precondiciones del solver. | PARCIAL: comprobar rechazo en entrada efectiva de SOR sin comenzar barridos. |
 | MT-04 / P0 | E04, R01/R03: `test_convergencia_inicial_no_requiere_barridos`, umbral absoluto y resultado sintético. | PARCIAL: ejecutar x0 exacto, b=0 y convergencia en último barrido. |
 | MT-05 / P0 | E04/E05, R01/R03: `test_maximo_de_iteraciones_sin_solucion` y transporte de estado. | PARCIAL: forzar máximo real de un barrido FX-01/02 y verificar residuo. |
 | MT-06 / P0 | E04/E05, R01/R03: `test_fallo_intermedio_conserva_historial_finito`, fallo inicial e invariantes de diagnóstico. | PARCIAL: inducir fallo del cálculo real o doble acotado del residuo dentro del solver. |
@@ -142,17 +190,17 @@ y naturaleza de las pruebas; no implican que cada criterio haya sido aprobado.
 
 | Caso / prioridad | Evidencia y resultado disponible | Estado del caso / cierre necesario |
 |---|---|---|
-| AR-01 / P0 | E01, R01/R03: cinco reglas Import Linter y 25 pruebas AST/predicado en la base. | PARCIAL: repetir al integrar APIs y dependencias reales. |
+| AR-01 / P0 | E01: cinco reglas Import Linter en R01/R05; R03 reejecuta 25 pruebas AST/predicado, no Import Linter. | PARCIAL: repetir al integrar APIs y dependencias reales. |
 | AR-02 / P0 | E01, R01/R03: `test_regla_detecta_importacion_intencionalmente_prohibida` prueba el predicado con imports prohibidos. | PARCIAL: la prueba del predicado no demuestra inyección/limpieza en copia y fallo del pipeline; ejecutar el caso completo. |
 | AR-03 / P0 | E01/E04/E13, R01/R03: enum/configuración SOR único y ausencia de proveedores productivos en la base. | BLOQUEADA: revisión del solver real, selección frontend y ausencia de solver externo. |
 | IN-01 / P0 | E02-E10, R01/R03: preparación, fixtures y contratos HTTP con dobles 2D. | BLOQUEADA: FX-01/03 de extremo a extremo con las capas reales. |
-| IN-02 / P0 | E02-E11, R01/R03: preparación, fixtures y contratos HTTP con dobles 3D. | BLOQUEADA: FX-02/05, SOR, máscara, malla y exportaciones reales. |
+| IN-02 / P0 | E02-E11, R01/R03: preparación, fixtures y contratos HTTP con dobles 3D. | BLOQUEADA: FX-02/05 y FX-04 con ROI desplazada, SOR, máscara, malla y exportaciones reales. |
 | IN-03 / P0 | E02-E10, R01/R03: rechazos y fallos simulados; contratos y recuperación de cupo. | PARCIAL: entrada inválida y no convergencia reales, dobles solo para fallos aislados justificados. |
 | IN-04 / P1 | E04/E06/E07/E09, R01/R03: asociación, snapshots y transporte. | BLOQUEADA: dos omega reales con mismo sistema, independencia de referencia y exportación seleccionada. |
 | AC-01 / P0 | E09/E10/E12, R01: fixtures y pruebas de contrato disponibles. | BLOQUEADA: recorrido manual 2D en navegador sobre candidato completo. |
 | AC-02 / P0 | E09-E12, R01: fixtures 3D y compatibilidad técnica. | BLOQUEADA: recorrido manual 3D y malla interactiva sobre candidato completo. |
 | AC-03 / P1 | E13: investigación y puerta de datos documentadas; sin resultados de aceptación real. | BLOQUEADA: permisos/licencias, geometría, identidad, perfil medido y casos reales. |
-| AC-04 / P1 | E01/E13, R01/R04: CI local, registro y PR integrado; R05 reportado. | PARCIAL: manual de usuario, entorno limpio, autorías y revisión/CI del candidato final. |
+| AC-04 / P1 | E01/E13: CI local R01/R06, merge R04 y CI oficial de #11 R05 reconsultado; falta CI del candidato corregido. | PARCIAL: manual de usuario, entorno limpio, autorías y revisión/CI del candidato final. |
 
 ### Experimentos - Jennifer, Yenderson y Jherson según NM-03 y plan
 
@@ -168,31 +216,94 @@ y naturaleza de las pruebas; no implican que cada criterio haya sido aprobado.
 Después de consolidar un candidato limpio, identificar su SHA y ejecutar las
 pruebas con los lockfiles vigentes. El CI oficial conserva su procedimiento
 manual y no se modifica para obtener estos informes locales adicionales.
-En Git Bash desde la raíz, con `.venv` activo y la rama ya confirmada:
+En Git Bash, con `.venv` activo, sustituir `SHA_ESPERADO` por los 40 caracteres
+del candidato revisado. Ejecutar el bloque completo como una sola operación;
+no reutilizar una carpeta de una ejecución anterior. `PADRE` debe estar fuera
+del árbol Git (usar otra ruta privada externa si Downloads está dentro).
 
 ```bash
-set -o pipefail
-SHA=$(git rev-parse HEAD)
-EVIDENCIA="$HOME/Downloads/NeuroVision_evidencias/$SHA"
-mkdir -p "$EVIDENCIA" &&
-  test -z "$(git status --porcelain)" &&
-  git rev-parse HEAD > "$EVIDENCIA/sha.txt" &&
-  python --version > "$EVIDENCIA/python.txt" &&
-  node --version > "$EVIDENCIA/node.txt" &&
-  python -m pytest -q tests/unit tests/architecture \
-    --junitxml="$EVIDENCIA/unitarias.xml" 2>&1 | tee "$EVIDENCIA/unitarias.log"
+(
+  # Subshell: conservar opciones y directorio de la terminal que lo invoca.
+  set +e
+  set -uo pipefail
+  SHA_ESPERADO="REEMPLAZAR_POR_SHA_COMPLETO_REVISADO"
+  SHA=$(git rev-parse --verify HEAD) || exit 1
+  [[ "$SHA_ESPERADO" =~ ^[0-9a-f]{40}$ && "$SHA" == "$SHA_ESPERADO" ]] || {
+    printf 'ERROR: SHA distinto del candidato revisado\n' >&2
+    exit 1
+  }
+  RAIZ=$(git rev-parse --show-toplevel) || exit 1
+  cd "$RAIZ" || exit 1
+  ESTADO=$(git status --porcelain --untracked-files=all) || exit 1
+  [[ -z "$ESTADO" ]] || { printf 'ERROR: arbol no limpio\n' >&2; exit 1; }
+
+  PADRE="$HOME/Downloads/NeuroVision_evidencias/$SHA"
+  mkdir -p "$PADRE" || exit 1
+  UTC=$(date -u +%Y%m%dT%H%M%SZ) || exit 1
+  EVIDENCIA=$(mktemp -d "$PADRE/$UTC-XXXXXXXX") || exit 1
+  printf 'Evidencia: %s\n' "$EVIDENCIA"
+  printf '%s\n' "$SHA" > "$EVIDENCIA/sha.txt" || exit 1
+  printf '%s\n' "$UTC" > "$EVIDENCIA/inicio_utc.txt" || exit 1
+  git rev-parse --abbrev-ref HEAD > "$EVIDENCIA/rama.txt" || exit 1
+  git status --porcelain --untracked-files=all > "$EVIDENCIA/estado_inicial.txt" || exit 1
+  [[ ! -s "$EVIDENCIA/estado_inicial.txt" ]] || exit 1
+  python --version > "$EVIDENCIA/python.txt" 2>&1 || exit 1
+  node --version > "$EVIDENCIA/node.txt" 2>&1 || exit 1
+  printf 'suite\tcodigo_comando\tcodigo_tee\n' > "$EVIDENCIA/estados.tsv" || exit 1
+  GLOBAL=0
+
+  ejecutar() {
+    local nombre="$1"
+    shift
+    local -a codigos
+    "$@" 2>&1 | tee "$EVIDENCIA/$nombre.log"
+    codigos=("${PIPESTATUS[@]}")
+    printf '%s\t%s\t%s\n' "$nombre" "${codigos[0]}" "${codigos[1]}" \
+      >> "$EVIDENCIA/estados.tsv" || exit 1
+    if (( codigos[0] != 0 || codigos[1] != 0 )); then
+      GLOBAL=1
+    fi
+    return 0
+  }
+  frontend() (cd capa_1_interfaz && npm test)
+  ejecutar unitarias python -m pytest -q tests/unit tests/architecture \
+    --junitxml="$EVIDENCIA/unitarias.xml"
+  ejecutar integracion python -m pytest -q tests/integration \
+    --junitxml="$EVIDENCIA/integracion.xml"
+  ejecutar frontend frontend
+  ejecutar ci-local bash scripts/ci-local.sh todo
+
+  # No atribuir una ejecucion a un SHA si algun control modifico el arbol.
+  SHA_FINAL=$(git rev-parse --verify HEAD) || exit 1
+  printf '%s\n' "$SHA_FINAL" > "$EVIDENCIA/sha_final.txt" || exit 1
+  git status --porcelain --untracked-files=all > "$EVIDENCIA/estado_final.txt" || exit 1
+  if [[ "$SHA_FINAL" != "$SHA" || -s "$EVIDENCIA/estado_final.txt" ]]; then
+    printf 'ERROR: candidato modificado durante la ejecucion\n' >&2
+    GLOBAL=1
+  fi
+  if [[ ! -s "$EVIDENCIA/unitarias.xml" || ! -s "$EVIDENCIA/integracion.xml" ]]; then
+    printf 'ERROR: falta XML de evidencia\n' >&2
+    GLOBAL=1
+  fi
+  printf '%s\n' "$GLOBAL" > "$EVIDENCIA/resultado_global.txt" || exit 1
+  printf 'Resultado global: %s; evidencia: %s\n' "$GLOBAL" "$EVIDENCIA"
+  exit "$GLOBAL"
+)
 ```
 
-Ejecutar la integración por separado, aun si la suite anterior falla, para
-conservar el resultado de ambas. Si hay fallos, corregir por PR y repetir;
-no reemplazar resultados fallidos por los de otro SHA.
-
-```bash
-python -m pytest -q tests/integration \
-  --junitxml="$EVIDENCIA/integracion.xml" 2>&1 | tee "$EVIDENCIA/integracion.log"
-(cd capa_1_interfaz && npm test) 2>&1 | tee "$EVIDENCIA/frontend.log"
-bash scripts/ci-local.sh todo 2>&1 | tee "$EVIDENCIA/ci-local.log"
-```
+`mktemp -d` crea un directorio nuevo de manera exclusiva incluso si se repite
+el SHA en el mismo segundo. `estados.tsv` distingue el código del comando y
+el de `tee`: ambos deben ser cero. Las cuatro suites se intentan aunque falle
+una (salvo fallo de infraestructura que impida guardar el registro). No
+convertir un error en éxito con `|| true`. El resultado global es 0 solo con
+los cuatro registros correctos, los dos XML presentes y el candidato todavía
+limpio y con el mismo SHA; 1 indica fallo. Un directorio sin resultado global
+completo (por ejemplo, interrupción o fallo de escritura) es evidencia
+incompleta, nunca aprobación. Si pre-commit modifica archivos, conservar el
+fallo, corregir, confirmar un nuevo SHA cuando proceda y repetir en otra
+carpeta. Examinar los XML por caso, incluidas omisiones, y los logs; un código
+cero no prueba por sí solo los criterios de aceptación. No sumar la ejecución
+de pytest individual a las suites repetidas por `ci-local.sh todo`.
 
 Los comandos de evidencias complementan los controles de calidad, no los
 sustituyen. No incluir estos informes por defecto en Git. Revisar/sanitizar

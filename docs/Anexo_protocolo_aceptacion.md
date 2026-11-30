@@ -1,6 +1,6 @@
 # PL05.2d.3 - Protocolo de aceptación de NeuroVision
 
-**Versión:** 1.0, 29 de noviembre de 2026 (hora de Colombia).
+**Versión:** 1.1, corrección R1 del PR #12 (29 de noviembre de 2026, hora de Colombia).
 **Base de preparación:** PR #11 integrado en `develop`,
 `e5f5dc7cece697e6afcd0cb524f9eecfe1c037e8`.
 **Estado:** procedimiento preparado; ejecución productiva pendiente.
@@ -19,7 +19,7 @@ terminado ni evidencia de aceptación clínica.
 |---|---|---|
 | H2 | Firmas acordadas; cada responsable entrega y prueba su núcleo. Jennifer: MT-01 a MT-07 y SOR único; Yenderson: TR-01 a TR-08 y SV-01 a SV-06 según alcance; Johan: visor/selección con DTO; Jherson: CT y AR. | Núcleos comprobados según el cronograma, PR revisados y dependencias identificadas; un doble no demuestra integración. |
 | H3 | Núcleos 2D integrados; composición real de Control. | IN-01/03 y AC-01, máscara/contorno, diagnóstico, gráfica y exportaciones reales. |
-| H4 | Núcleos 3D comprobados; mismo SOR que en 2D. | IN-02/03 y AC-02, FX-02/05, geometría, cortes, malla válida y exportaciones reales. |
+| H4 | Núcleos 3D comprobados; mismo SOR que en 2D. | IN-02/03 y AC-02, FX-02/05 y FX-04 con ROI desplazada, geometría, cortes, malla válida y exportaciones reales. |
 | H5 | H3/H4, puerta de datos para casos reales. | IN-04, AC-03/04, PF-01 a PF-04, manual, contribuciones, limitaciones y CI oficial del candidato final. |
 
 Control coordina el orden 2D antes de 3D (decisión NV-DEC-20261129-05),
@@ -106,6 +106,17 @@ inventados; su coherencia estructural no demuestra autenticidad.
 | 2D-05 | Exportar CSV y PNG del snapshot de esa ejecución. | CSV con historial y configuración efectivos; PNG decodificable, geometría y superposición coherentes. Identidades y cabeceras según C-07. |
 | 2D-06 | Repetir flujo con FX-03.png y parámetros fijados antes de la prueba. | Forma (80,120), ROI x=[20,60), y=[10,50); BG (20,10), FG (34,25); local (14,15), índice C=614, min/max 50/167, intensidad 93, g=43/117. Máscara local (40,40) si converge, superposición en origen (20,10). |
 
+**TR-01, admisión positiva adicional:** crear dos PNG estáticos del mismo
+patrón gris asimétrico de FX-03 (L y RGB con canales exactamente iguales)
+y un JPEG L válido del mismo patrón. Previsualizar cada uno con el lector
+real; verificar forma, intensidades escalares, identidad por bytes y vista
+según C-02. Los PNG deben conservar intensidades idénticas; para JPEG comparar
+contra sus píxeles decodificados de referencia, no los valores PNG previos a
+la compresión con pérdida. Incluir JPEG RGB cuyo resultado decodificado sea
+acromático, comprobar igualdad exacta de canales antes de exigir admisión.
+Ejecutar también selección válida de cada caso sin atribuirles una máscara
+analítica no fijada; conservar el rechazo de RGB verdadero, alfa y APNG.
+
 En la prueba interna observar A, b, solución y correspondencia de filas con
 las APIs reales. El DTO HTTP no publica CSR ni el vector solución; verificar
 el diagnóstico y la máscara en la frontera y el resultado numérico en tests
@@ -136,6 +147,40 @@ que no reemplace el algoritmo. No introducir un endpoint de depuración.
 | 3D-06 | Verificar Servicios por separado con FX-06 y FX-08. | Extremos RAS+ de FX-06 (28,38,72) a (34,44,78) mm; afín aplicada una vez, caras válidas, normales y precisión acordada. FX-08: TP=2, FP=1, FN=1, Dice=2/3 e IoU=1/2 y restantes casos del oráculo. |
 | 3D-07 | CSV de diagnóstico y PNG axial desde snapshot de ejecución con máscara válida. | PNG de forma y origen correctos: índice global k dentro de ROI, vista transpuesta a filas/columnas y máscara desplazada; nombre asociado al run_id y k. CSV asociado a la misma ejecución. |
 
+**3D-08 (R1-03): reconstrucción y exportación de FX-04 desplazado.** No
+basta previsualizarlo. Acordar y registrar antes del ensayo beta, threshold y
+configuración SOR (por ejemplo, beta=0, threshold=0.5 y configuración de prueba
+de FX-01; no son defaults). Ejecutar las operaciones reales sobre el original
+y la selección exacta de 3D-04. Exigir un resultado convergente y válido para
+cerrar el subcaso; si no converge, conservar diagnóstico y no sustituir la
+máscara. Contrastarlo en prueba con un sistema/solución de referencia
+independiente para la configuración efectiva y tolerancias acordadas, nunca
+usar esa referencia como resultado productivo. Comprobar:
+
+- Forma local de máscara/contorno `(4,5,6)`, origen de ROI `(10,20,30)` en
+  trabajo y semillas exactas; FG `(2,3,4)` local corresponde a `(12,23,34)`
+  global; su índice plano C es 82 en el recorte y corresponde a una
+  semilla, no a una fila de incógnita. BG en el origen. Contrastar la máscara
+  reconstruida con la solución válida y el umbral, no inventar una máscara fija.
+- Corte axial global `k=34` corresponde a `k_local=4`; vista completa
+  `work[:,:,34].T` de forma `(26,18)` filas/columnas; máscara local de ese
+  plano transpuesta `(5,4)` colocada en filas `20:25`, columnas `10:14`.
+  FG ocupa fila 23, columna 12 de la vista (fila local 3, columna local 2).
+  Contrastar píxeles interiores y exteriores al recorte con la superposición
+  esperada según el contrato, y repetir en otro k dentro de ROI. Exterior no
+  evaluado, sin representar una máscara calculada fuera del dominio.
+- Comprobar `H_work @ [12,23,34,1] = [35,39,79,1]`, coincidencia con
+  `H_original @ [23,5,34,1]` y transformación de otros puntos del recorte
+  para detectar traslación/orden/afín duplicada; si hay malla, verificar
+  correspondencia física de vértices con la máscara real y el origen aplicado
+  una sola vez, sin exigir superficie cerrada si toca frontera.
+- Reenviar snapshot válido y archivo original a `processed_png` con
+  `slice_index=34`; abrir PNG, verificar dimensiones, corte, posición de la
+  máscara/contorno y nombre asociado al run_id y k; CSV del mismo run. Un
+  `slice_index` fuera de `[30,36)` debe rechazarse. Verificar que el servicio
+  no recibe k local como global y que exportar no invoca SOR. Usar también la
+  superposición real del navegador para detectar una transposición errónea.
+
 FX-05-16 se reserva también para PF-02. No exigir Dice=1 ni un número fijo
 de triángulos/barridos. La referencia independiente con etiquetas 0/2 solo
 se admite en evaluación. No usar una extrusión de PNG para simular 3D.
@@ -144,12 +189,25 @@ se admite en evaluación. No usar una extrusión de PNG para simular 3D.
 
 - Navegar primero/último corte y k=34 de FX-04. Verificar coordenadas, ROI
   volumétrica y semillas en cortes distintos, edición y conservación de k.
-- Ejecutar FX-02 y FX-05-8. Mostrar diagnóstico, máscara por corte y estado
+- Ejecutar FX-02, FX-05-8 y el recorrido desplazado 3D-08 con FX-04. Mostrar diagnóstico, máscara por corte y estado
   de malla separado. Rotar/acercar la malla interior válida, comprobar escala
   y proporciones; indicar superficie parcial y no evaluado fuera de ROI.
 - Descargar PNG del corte seleccionado y CSV del run correspondiente.
   Ejercitar CU-02/CU-05, incluyendo índice fuera de rango, falta de semillas
-  y estados de malla indisponible. Guardar evidencia de interacción real.
+  y estados de malla indisponible. En CU-02.A1, intentar cargar un JPG
+  aislado en modo 3D: impedir ejecución volumétrica, informar formato no
+  admitido y ofrecer volver a 2D; no extruir ni inventar profundidad.
+- CU-02.A7: con máscara y diagnóstico válidos, provocar por separado fallo
+  de generación y fallo de renderizado (inyección acotada en prueba del
+  visor). Mantener máscara/cortes y diagnóstico consultables, informar que
+  la malla/visualización no está disponible, no cerrar AC-02 como completo.
+  Distinguir fallo de renderizado cliente del estado de malla del backend.
+- SV-02: ejecutar extractor real por separado con las variantes FX-07
+  vacía, llena sin cruce, dominio delgado/insuficiente y superficie truncada.
+  No inventar superficie: UNAVAILABLE con motivo si no representable;
+  PARTIAL si hay superficie abierta válida o indisponibilidad justificada
+  en frontera. Preservar máscara y diagnóstico cuando sean válidos. Guardar
+  evidencia de interacción real y de cada caso aislado.
 
 ## 5. Verificación numérica independiente (MT y PF-01)
 
@@ -178,10 +236,45 @@ No exigir residuo monótono. Métodos Numéricos no conoce imágenes ni HTTP.
 | N-05 | Grafo interno desconectado de FX-07, contraste beta=1000, contraejemplos SPD efectiva de la devolución R2 con beta=40. | UNSEEDED_COMPONENT, INVALID_WEIGHTS, INVALID_SYSTEM respectivamente, antes de SOR. No epsilon, regularización ni modificación del modelo; justificación de rechazo conservador. |
 | N-06 | FX-01/02 reales con máximo 1, omega=1.2, x0=0. | HTTP 200 con MAX_ITERATIONS, historial de dos puntos, sin máscara ni reconstrucción; CSV de diagnóstico permitido; PNG procesado y evaluación rechazados. |
 | N-07 | NUMERICAL_FAILURE y fallo aislado de reconstrucción, malla o gráfica. | Estados y diagnóstico preservados según C-03/04/05/08; no máscara inválida, no malla o gráfica inventada. Dobles solo donde se justifique el fallo aislado, con test separado de los proveedores reales. |
-| N-08 | Límite exacto y +1 de cuerpo, archivo, expansión, forma, ROI, semillas, incógnitas, iteraciones y respuesta; ocupar cupo y enviar otra solicitud. | 413 según recurso, 422 INVALID_SOLVER_CONFIG para iteraciones o 503 RESOURCE_BUSY. Rechazo temprano donde sea posible, liberar cupo y archivos incluso tras excepción. |
-| N-09 | Base64 malformado, forma/longitud/dtype incoherentes, máscara no binaria, cara fuera de rango; snapshot alterado. | Rechazo estricto del contrato; no completar datos ni calcular resultados inexistentes. No NaN/Infinity en JSON. |
+| N-08 | Ejercitar límites exactos y +1 de cuerpo, archivo, JSON, expansión, eje/dominio, ROI, semillas, incógnitas, iteraciones, bytes de arreglo y respuesta; cupo y salidas secundarias. | Aplicar la tabla N-08 por recurso: no generalizar 413 a todos los casos; conservar diagnóstico y máscara válidos si solo falla transporte secundario. Liberar cupo y archivos incluso tras excepción. |
+| N-09 | Base64 malformado, forma/longitud/dtype incoherentes, máscara no binaria, cara fuera de rango; snapshot con alteración detectable por estructura, consistencia, semillas o identidad/geometría verificable. | Rechazo según C-07/08 cuando la alteración es detectable; no completar datos inexistentes ni permitir NaN/Infinity. No prometer autenticidad de snapshots coherentes modificados por el cliente. |
 | N-10 | Cambiar archivo, ROI, semillas o parámetros durante una solicitud y entregar la respuesta antigua; cambiar de caso. | La respuesta obsoleta no reemplaza la vista actual; sesión liberada, no persistencia ni promesa de cancelación del solver. |
 | N-11 | Referencia incompatible o asociación no confirmada; PNG sin máscara, k fuera de ROI, CSV con imagen adjunta. | Rechazos C-07/08; no volver a ejecutar SOR. Verificar no-store, mensajes seguros y nombres sin datos privados. |
+
+### N-08: resultados esperados por presupuesto
+
+Mantener válidas las demás condiciones al probar cada límite; usar límites
+acotados de prueba cuando no resulte viable alcanzar el máximo del perfil.
+Registrar el valor exacto y el exceso, la etapa y el resultado. En el máximo
+inclusivo no rechazar *por ese límite* si el resto del contrato se cumple;
+no exigir que entradas de frontera inválidas por otra causa sean aceptadas.
+
+| Exceso aislado | Resultado esperado |
+|---|---|
+| Archivo individual | 413 `FILE_TOO_LARGE`. |
+| Bytes descomprimidos, longitud de eje o elementos del dominio | 413 `DECOMPRESSED_LIMIT`. |
+| Elementos de ROI, semillas o incógnitas | 413 `ROI_LIMIT`. |
+| Cuerpo HTTP, JSON, arreglo esencial crudo o respuesta esencial completa | 413 `PAYLOAD_LIMIT`; verificar bytes crudos y Base64/JSON final, sin truncar máscara ni historial. |
+| Máximo de barridos solicitado | 422 `INVALID_SOLVER_CONFIG`. |
+| Cupo de procesamiento ocupado | 503 `RESOURCE_BUSY`; comprobar liberación y nueva solicitud. |
+| Solo malla o gráfica no transportable (tamaño de arreglo o respuesta), diagnóstico y máscara válidos caben | HTTP 200; conservar resultado esencial y estado secundario de indisponibilidad por `PAYLOAD_LIMIT`, según C-07/08 y anexo piloto. No cortar malla/gráfica para fingir disponibilidad. |
+
+Para la última fila provocar exceso individual de malla, gráfica o ambas,
+y exceso de respuesta conjunta con arreglos individualmente admisibles.
+Verificar la degradación del transporte definida en el perfil piloto; comparar
+identidad, máscara y diagnóstico con la ejecución equivalente sin ese exceso.
+Si lo esencial tampoco cabe, 413 `PAYLOAD_LIMIT`. Si un exceso se detecta
+antes del cálculo, comprobar que no se invocan etapas innecesarias; no exigir
+omitir un solver que ya produjo una máscara válida antes de un fallo de
+serialización. Separar pruebas de Control con dobles acotados de las de
+límites efectivos dentro del lector o de Servicios.
+
+Para N-09, CSV sin original solo verifica coherencia estructural; en PNG y
+evaluación se revalida el original donde lo requiere C-07. Un snapshot
+modificado que permanece coherente y supera las verificaciones no puede
+acreditarse como auténtico: no exigir su rechazo universal ni introducir
+firmas, persistencia o mecanismos no acordados. Registrar exactamente qué
+invariante se vulneró y el código aplicable.
 
 Para los códigos concretos de FX-07 seguir su manifiesto y C-08. Ratificar
 con Traducción la clasificación de nuevos archivos adversos de R2 antes de
@@ -199,10 +292,34 @@ falta de implementación es BLOQUEADA, no una prueba aprobada.
   compatible e incompatible. No recalcular SOR; conservar la máscara y el
   diagnóstico. CSV y PNG de la ejecución seleccionada, no necesariamente la
   última. Registrar CU-03/04/05 y alternativas de incompatibilidad.
+  - CU-03.A5: repetir con omega y al menos otro parámetro (p. ej. tolerancia)
+    distintos; comprobar que se identifican ambos cambios y no se interpreta
+    como efecto aislado de omega. Si se cambia ROI/modelo, es otro sistema.
+  - CU-04.A1: antes de aportar referencia, comprobar que Dice/IoU se muestran
+    no disponibles, sin ceros ficticios, y que la segmentación y sus
+    exportaciones básicas siguen utilizables. No invocar evaluación sin
+    referencia autorizada.
+  - CU-05.A3: provocar un fallo de generación o transferencia de CSV/PNG con
+    snapshot válido; comprobar mensaje, conservar resultado seleccionado y
+    reintentar con el mismo snapshot una vez eliminado el fallo. No ejecutar
+    de nuevo SOR ni descargar un archivo vacío como éxito. Separar doble
+    acotado de fallo de la exportación real exitosa.
 - PF-01: omega 0.8, 1, 1.2, 1.5, 1.8, 1.9 sobre mismos A/b y orden; una sola
   función SOR, registrar también fallos. No elegir el valor por intuición.
 - PF-02: 32x32, 64x64, 8^3, 16^3; 32^3 solo si viable con un perfil de ensayo
-  separado y revisado. Registrar N, semillas, n, nnz y tiempos por etapa.
+  separado y revisado. Propuesta de carga determinista para acordar antes
+  de ejecutar: generar el patrón entero `floor(255*sum(indices)/sum(d-1))`
+  para cada forma (en 2D índices fila/columna, PNG L uint8; en 3D i/j/k,
+  NIfTI int16 con afín identidad en mm, escala 1/intercepto 0). ROI completa,
+  una semilla BG en el origen y una FG en el extremo opuesto; sin referencia
+  de segmentación. Usar beta=0 para comparar el escalamiento de la misma
+  regla de pesos, threshold=0.5 y configuración de ensayo FX-01 (incluido
+  x0=0); fijar todo salvo forma antes de medir. Son valores propuestos de
+  ensayo, no defaults ni resultados medidos. Conservar manifiesto de forma,
+  construcción, orden, SHA y parámetros; n=N-2. Si se estudian otros
+  patrones/beta, registrar otra serie. Registrar N, semillas, n, nnz y
+  tiempos por etapa; conservar estados no convergentes y no cambiar el
+  criterio para conseguir una máscara.
 - PF-03: medir bytes de entrada/expansión, vistas y arreglos Base64, JSON,
   snapshots, mallas, gráfica y exportaciones; pico RSS y método de medición,
   tiempo, concurrencia y recuperación. Los presupuestos actuales no son una
