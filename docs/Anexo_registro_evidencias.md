@@ -1,13 +1,13 @@
 # PL05.2d.2 - Registro de evidencias de verificación
 
-**Versión:** 1.1, corrección R1 del PR #12 (29 de noviembre de 2026, hora de Colombia).
+**Versión:** 1.2, ajustes R2 del PR #12 (29 de noviembre de 2026, hora de Colombia).
 **Base de referencia:** merge de PR #11 en `develop`, `e5f5dc7cece697e6afcd0cb524f9eecfe1c037e8`.
 **Responsabilidad:** Jherson coordina el registro; cada integrante aporta la evidencia de sus entregas.
 
 Complementa la [matriz de trazabilidad](Anexo_trazabilidad_aceptacion.md) y las
 secciones 4, 6, 7 y 9 del [plan de pruebas](plan_pruebas.md). No modifica sus
 criterios ni prioridades. Se mantiene el catálogo E01-E13, sin duplicar la ERS.
-Los IDs R01-R06 de este registro identifican evidencias, no tareas Jira.
+Los IDs R01-R07 de este registro identifican evidencias, no tareas Jira.
 
 ## 1. Evidencias registradas y procedencia
 
@@ -19,6 +19,7 @@ Los IDs R01-R06 de este registro identifican evidencias, no tareas Jira.
 | R04 | 29-11-2026 / verificación remota | [PR #11](https://github.com/NeuroVisionOrg/NeuroVision/pull/11): head `d4d4e0a`, base `0d6055d`, merge `e5f5dc7` | PR cerrado y fusionado; comparación del merge con `develop` idéntica al preparar la matriz | Verificación de integración e identidad, no ejecución de pruebas. `main.py` y APIs especializadas aún sin composición real. |
 | R05 | 29-11-2026 / líder; comprobación remota R1 | [CI oficial PR #11, run 46327646727](https://github.com/NeuroVisionOrg/NeuroVision/actions/runs/46327646727), `develop`, candidato temporal `63cc95c8793177f2db2a92b1769216fc90a8dff1` | Seis jobs `success`; logs: 1087 unitarias/arquitectura, 245 integración, 3 frontend; 1335 total y cinco contratos Import Linter conservados. Identidades y procedencia detalladas abajo. | No sumar R01/R02/R03/R05; R05 es otra ejecución del candidato de #11, no el CI del #12 ni aceptación productiva. |
 | R06 | 29-11-2026 / líder | Rama `docs/acceptance-traceability`, antes del primer commit de #12; cuatro archivos documentales (+640/-0), correspondientes a `b686e846b0491ef14f3ff6b75bbbb8bdb590f41a` | Salida de terminal de `bash scripts/ci-local.sh todo`: 1087 unitarias/arquitectura, 245 integración, 3 frontend; cinco contratos y todos los controles aprobados. | Reporte local aportado en conversación; no incluye XML por nodeid ni SHA impreso durante el CI. No corresponde al HEAD posterior a R1 ni sustituye el CI oficial de #12. |
+| R07 | 29-11-2026 / líder | Rama `docs/acceptance-traceability`, corrección R1 de tres anexos (+274/-45), correspondiente a `05bffc24e0bc16d65cf2d632b11b616fddce356d` | CI local todo: 1087 unitarias/arquitectura, 245 integración, 3 frontend; cinco contratos y controles aprobados. Commit y push posteriores verificados. | Salidas de terminal aportadas por el líder; SHA asociado por los cambios y commit, no impreso durante el CI. No sumar a R06 ni atribuir al candidato posterior a R2. |
 
 La salida R01 incluye 51 advertencias en Python unitarias/arquitectura y una en
 integración, asociadas a Starlette y scikit-image; no se ocultan ni justifican
@@ -86,9 +87,16 @@ Identidades de los blobs en la base `e5f5dc7` (reconsultadas para R1):
 | `tests/unit/test_perfil_piloto_fixtures.py` | `6956ceeafa2b14ed7dadbcd7562aff860126db1f` |
 | `tests/integration/test_perfil_piloto_http.py` | `e26c40cd54c91c5de98ee1c60b75e915fe061d5f` |
 
-No se dispone aquí del XML ni del log original de R03 por nodeid; el recuento
-se conserva como evidencia histórica de revisión, no como informe recuperado.
-La coincidencia de hashes no prueba por sí sola la ejecución de un caso.
+En R2 se recuperó el XML original de R03 (timestamp UTC
+`2026-11-30T00:47:54.707695+00:00`): 215 casos, cero errores, fallos y
+omisiones, con recuentos por archivo iguales a la tabla. Se entrega al líder
+una copia sanitizada `NeuroVision_R03_215_pruebas_sanitizado.xml` para conservar fuera de Git.
+Solo se retiró el atributo `hostname` y se reserializó el XML; se preservaron
+los nombres de casos, timestamp, tiempos y resultados. SHA-256 de esa copia:
+`2ae7a5c70d57e4780ee6fdc120a0b110cd57278e27fcd314cec2d597738226a1`.
+No se ha recuperado el log de terminal original. Esta evidencia conserva las
+limitaciones de R03: no acredita la identidad byte a byte del resto de la
+reconstrucción ni el entorno completo del lockfile.
 
 Entorno de R03: NumPy 2.3.5, SciPy 1.17.0, pytest 9.0.2, FastAPI 0.128.2,
 Pydantic 2.13.5, Pillow 12.3.0, HTTPX 0.28.1, Starlette 0.50.0, scikit-image
@@ -118,8 +126,11 @@ una implementación, composición o admisión impide ejecutar el criterio real.
 **PENDIENTE** indica que falta ejecución específica, sin atribuir un fallo.
 **APROBADA** se refiere exclusivamente al alcance del caso identificado, nunca
 al producto completo. R01 es agregado; R03 permite identificar resultados por
-archivo para el alcance de la sección 2. Las referencias E01-E13 indican rutas
-y naturaleza de las pruebas; no implican que cada criterio haya sido aprobado.
+archivo y caso para el alcance de la sección 2. Cuando una fila cita R01/R03
+juntos, R03 solo respalda los subcasos de esos siete archivos; los restantes
+tests corresponden a R01, no a una reejecución focalizada. Las referencias
+E01-E13 indican rutas y naturaleza de las pruebas; no implican que cada
+criterio haya sido aprobado.
 
 ### Interfaz - Johan
 
@@ -159,7 +170,7 @@ y naturaleza de las pruebas; no implican que cada criterio haya sido aprobado.
 | TR-05 / P0 | E10, R01: pesos y subdesbordamiento previstos en oráculos. | BLOQUEADA: grafo real 4/6, simetría y pesos válidos; no regularizar. |
 | TR-06 / P0 | E04/E10, R01/R03: CSR, digest, soluciones analíticas FX-01/02 como oráculos. | BLOQUEADA: construir A,b reales, partición/orden y SPD efectiva demostrable. |
 | TR-07 / P0 | E03/E04/E10, R01/R03: selección, partición y fallos contractuales; fixture desconectado. | BLOQUEADA: validar anclaje y sistema almacenado antes de SOR. |
-| TR-08 / P0 | E03/E05/E10, R01/R03: validación de reconstrucción creada, orden C, semillas y máscara sintética. | BLOQUEADA: reconstruir desde solución SOR real, contorno, frontera y fallos de dominio. |
+| TR-08 / P0 | E03/E05/E10, R01/R03: validación de reconstrucción creada, orden C, semillas y máscara sintética. | BLOQUEADA: reconstruir desde solución SOR real, contorno solo 2D, frontera y fallos de dominio. |
 | TR-09 / P1 | E06/E10/E13, R01: asociación y oráculos de referencia. | BLOQUEADA: alineación/etiquetas real, prueba de independencia y admisión de casos autorizados. |
 
 ### Métodos Numéricos - Jennifer
@@ -200,7 +211,7 @@ y naturaleza de las pruebas; no implican que cada criterio haya sido aprobado.
 | AC-01 / P0 | E09/E10/E12, R01: fixtures y pruebas de contrato disponibles. | BLOQUEADA: recorrido manual 2D en navegador sobre candidato completo. |
 | AC-02 / P0 | E09-E12, R01: fixtures 3D y compatibilidad técnica. | BLOQUEADA: recorrido manual 3D y malla interactiva sobre candidato completo. |
 | AC-03 / P1 | E13: investigación y puerta de datos documentadas; sin resultados de aceptación real. | BLOQUEADA: permisos/licencias, geometría, identidad, perfil medido y casos reales. |
-| AC-04 / P1 | E01/E13: CI local R01/R06, merge R04 y CI oficial de #11 R05 reconsultado; falta CI del candidato corregido. | PARCIAL: manual de usuario, entorno limpio, autorías y revisión/CI del candidato final. |
+| AC-04 / P1 | E01/E13: CI local R01/R06/R07, merge R04 y CI oficial de #11 R05 reconsultado; falta CI oficial del #12 definitivo. | PARCIAL: manual de usuario, entorno limpio, autorías y revisión/CI del candidato final. |
 
 ### Experimentos - Jennifer, Yenderson y Jherson según NM-03 y plan
 

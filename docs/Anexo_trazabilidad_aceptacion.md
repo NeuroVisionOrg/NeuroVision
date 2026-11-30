@@ -1,6 +1,6 @@
 # PL05.2d.1 - Matriz de trazabilidad de aceptación
 
-**Versión:** 1.1, corrección R1 del PR #12; fotografía del 29 de noviembre de 2026 (hora de Colombia).
+**Versión:** 1.2, ajustes R2 del PR #12; fotografía del 29 de noviembre de 2026 (hora de Colombia).
 **Base de evidencia:** `develop`, merge del PR #11, `e5f5dc7cece697e6afcd0cb524f9eecfe1c037e8`.
 
 Esta matriz complementa la cobertura de diseño de la sección 7 del
@@ -104,7 +104,7 @@ ya asignadas; Control coordina y todos verifican integración y aceptación.
 | CU-05 | SV-05/06, CT-08, IN-01/02/04, AC-01/02 | E07, E09 | CSV/PNG reales asociados a la ejecución seleccionada y descargables. |
 
 Los cinco casos de uso están bloqueados para aceptación completa. Las
-alternativas y excepciones de cada CU se conservan en su documento canónico;
+alternativas y excepciones de cada CU se conservan en su documento canónico.
 El [protocolo PL05.2d.3](Anexo_protocolo_aceptacion.md) especifica subcasos para ejercitarlas; siguen pendientes de ejecución.
 
 ## 6. Contratos y reglas comunes de interacción
@@ -114,7 +114,7 @@ El [protocolo PL05.2d.3](Anexo_protocolo_aceptacion.md) especifica subcasos para
 | C-01 | UI-02, TR-03 | E03, E10-E12 | Coordenadas, recorte y RAS+ reales de extremo a extremo. |
 | C-02 | TR-01 a TR-07 | E02-E04, E10, E11 | Admisión, normalización, grafo, constructor y SPD representada. |
 | C-03 | MT-01 a MT-08 | E04, E10 | SOR real y experimentos, no solo tipos y dobles. |
-| C-04 | TR-08, CT-05 | E03, E05, E10 | Probabilidades, máscara y contorno reales, fallos coherentes. |
+| C-04 | TR-08, CT-05 | E03, E05, E10 | Probabilidades y máscara reales, contorno solo 2D y fallos coherentes. |
 | C-05 | SV-01 a SV-06 | E05-E07, E10, E11 | Implementaciones de malla, métrica, gráfica y exportación. |
 | C-06 | CT-04, AR-01 | E01, E04 | APIs especializadas publicadas y composición verificada. |
 | C-07 | CT-01/06/08/09, UI-06 | E02, E05-E09 | Rutas con proveedores reales, ida/vuelta TS y respuestas obsoletas. |
@@ -140,8 +140,11 @@ El [protocolo PL05.2d.3](Anexo_protocolo_aceptacion.md) especifica subcasos para
   base `0d6055da15ef6e4908a6a5e469e297a10f516325`, merge de esta fotografía.
   CI local del candidato reportado: 1087 unitarias/arquitectura, 245 integración,
   3 frontend (1335 total), 5 contratos respetados y controles de calidad completos.
-  CI oficial favorable reportado por el líder; enlace/log de la ejecución y SHA
-  del candidato evaluado pendientes de anexar. No inventar un run de Actions.
+  CI oficial [run 46327646727](https://github.com/NeuroVisionOrg/NeuroVision/actions/runs/46327646727)
+  verificado en R05 del [registro de evidencias](Anexo_registro_evidencias.md):
+  seis jobs, 1335 pruebas y cinco contratos aprobados; candidato temporal
+  `63cc95c8793177f2db2a92b1769216fc90a8dff1`. El merge definitivo es distinto.
+  No acredita el CI oficial del PR #12 ni la aceptación productiva.
 - PR #3 (Johan, `bd941ed608889e643f20e47c47cabe5b37d321ea`), #6 (Jennifer,
   `61f53eea6958e9c689a53c2f3a372d015c9d5685`) y #7 (Yenderson,
   `aaa21c21fdc1207c0342057d65481bb12e40c5ab`) abiertos en la revisión de esta

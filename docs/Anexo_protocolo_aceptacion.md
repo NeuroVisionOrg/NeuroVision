@@ -1,6 +1,6 @@
 # PL05.2d.3 - Protocolo de aceptación de NeuroVision
 
-**Versión:** 1.1, corrección R1 del PR #12 (29 de noviembre de 2026, hora de Colombia).
+**Versión:** 1.2, ajustes R2 del PR #12 (29 de noviembre de 2026, hora de Colombia).
 **Base de preparación:** PR #11 integrado en `develop`,
 `e5f5dc7cece697e6afcd0cb524f9eecfe1c037e8`.
 **Estado:** procedimiento preparado; ejecución productiva pendiente.
@@ -157,8 +157,10 @@ máscara. Contrastarlo en prueba con un sistema/solución de referencia
 independiente para la configuración efectiva y tolerancias acordadas, nunca
 usar esa referencia como resultado productivo. Comprobar:
 
-- Forma local de máscara/contorno `(4,5,6)`, origen de ROI `(10,20,30)` en
-  trabajo y semillas exactas; FG `(2,3,4)` local corresponde a `(12,23,34)`
+- Forma local de probabilidades y máscara volumétrica `(4,5,6)`, origen de
+  ROI `(10,20,30)` en trabajo y semillas exactas. C-04 exige contorno solo
+  en 2D: `boundary_mask` debe ser nulo en el DTO 3D. FG `(2,3,4)` local
+  corresponde a `(12,23,34)`
   global; su índice plano C es 82 en el recorte y corresponde a una
   semilla, no a una fila de incógnita. BG en el origen. Contrastar la máscara
   reconstruida con la solución válida y el umbral, no inventar una máscara fija.
@@ -176,7 +178,8 @@ usar esa referencia como resultado productivo. Comprobar:
   una sola vez, sin exigir superficie cerrada si toca frontera.
 - Reenviar snapshot válido y archivo original a `processed_png` con
   `slice_index=34`; abrir PNG, verificar dimensiones, corte, posición de la
-  máscara/contorno y nombre asociado al run_id y k; CSV del mismo run. Un
+  superposición de máscara y nombre asociado al run_id y k; CSV del mismo run.
+  No exigir un contorno volumétrico ni un campo adicional al contrato. Un
   `slice_index` fuera de `[30,36)` debe rechazarse. Verificar que el servicio
   no recibe k local como global y que exportar no invoca SOR. Usar también la
   superposición real del navegador para detectar una transposición errónea.
@@ -257,19 +260,24 @@ no exigir que entradas de frontera inválidas por otra causa sean aceptadas.
 | Cuerpo HTTP, JSON, arreglo esencial crudo o respuesta esencial completa | 413 `PAYLOAD_LIMIT`; verificar bytes crudos y Base64/JSON final, sin truncar máscara ni historial. |
 | Máximo de barridos solicitado | 422 `INVALID_SOLVER_CONFIG`. |
 | Cupo de procesamiento ocupado | 503 `RESOURCE_BUSY`; comprobar liberación y nueva solicitud. |
-| Solo malla o gráfica no transportable (tamaño de arreglo o respuesta), diagnóstico y máscara válidos caben | HTTP 200; conservar resultado esencial y estado secundario de indisponibilidad por `PAYLOAD_LIMIT`, según C-07/08 y anexo piloto. No cortar malla/gráfica para fingir disponibilidad. |
+| Solo malla o gráfica no transportable, diagnóstico y máscara válidos caben | HTTP 200; salida secundaria `UNAVAILABLE` con `reason=PAYLOAD_LIMIT`, según C-07/08 y anexo piloto. Para malla verificar `max_array_bytes` por arreglo y respuesta; para gráfica, su PNG Base64 y `max_response_bytes` (no es ArrayDTO). No cortar malla/gráfica para fingir disponibilidad. |
 
 Para la última fila provocar exceso individual de malla, gráfica o ambas,
 y exceso de respuesta conjunta con arreglos individualmente admisibles.
 Verificar la degradación del transporte definida en el perfil piloto; comparar
-identidad, máscara y diagnóstico con la ejecución equivalente sin ese exceso.
+identidad, máscara y diagnóstico del mismo resultado antes y después de
+serializar con distintos límites. Si se repite SOR en ejecuciones separadas,
+no exigir igualdad de run_id/request_id ni de tiempos: comprobar asociación
+correcta, sistema y configuración comunes, máscara y diagnóstico compatibles.
 Si lo esencial tampoco cabe, 413 `PAYLOAD_LIMIT`. Si un exceso se detecta
 antes del cálculo, comprobar que no se invocan etapas innecesarias; no exigir
 omitir un solver que ya produjo una máscara válida antes de un fallo de
 serialización. Separar pruebas de Control con dobles acotados de las de
 límites efectivos dentro del lector o de Servicios.
 
-Para N-09, CSV sin original solo verifica coherencia estructural; en PNG y
+Para N-09, probar las caras fuera de rango en el DTO de malla del resultado,
+no en el snapshot, que excluye vértices y caras. CSV sin original solo
+verifica coherencia estructural; en PNG y
 evaluación se revalida el original donde lo requiere C-07. Un snapshot
 modificado que permanece coherente y supera las verificaciones no puede
 acreditarse como auténtico: no exigir su rechazo universal ni introducir
