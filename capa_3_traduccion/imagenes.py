@@ -57,32 +57,44 @@ def _leer_pixeles_grises(imagen: Image.Image) -> NDArray[np.float32]:
     return imagen_a_matriz(rojo)
 
 
-def leer_png_gris(ruta: Path) -> NDArray[np.float32]:
-    """Lee un PNG gris y devuelve su matriz normalizada."""
-    with Image.open(ruta, formats=("PNG",)) as imagen:
-        return _leer_pixeles_grises(imagen)
+def _cargar_gris(ruta: Path, formatos: tuple[str, ...]) -> ImageData:
+    """Comprueba el PNG antes de decodificar sus píxeles."""
+    with ruta.open("rb") as archivo:
+        with Image.open(archivo, formats=formatos) as imagen:
+            formato = imagen.format
+            if formato is None:
+                raise ValueError("No se pudo identificar el formato de la imagen.")
 
+            if formato == "PNG":
+                if imagen.get_format_mimetype() == "image/apng":
+                    raise ValueError("Se requiere un PNG estático.")
 
-def cargar_png_gris(ruta: Path) -> ImageData:
-    """Carga un PNG gris y documenta cómo se normalizaron sus píxeles."""
-    return ImageData(
-        pixels=leer_png_gris(ruta),
-        source_format="PNG",
-        normalization="Intensidad de 8 bits dividida entre 255",
-    )
+                try:
+                    imagen.verify()
+                except (OSError, SyntaxError) as error:
+                    raise OSError("PNG dañado.") from error
+            else:
+                pixeles = _leer_pixeles_grises(imagen)
 
-
-def cargar_imagen_gris(ruta: Path) -> ImageData:
-    """Carga desde una ruta local un JPEG o PNG gris para uso interno."""
-    with Image.open(ruta, formats=("JPEG", "PNG")) as imagen:
-        formato = imagen.format
-        if formato is None:
-            raise ValueError("No se pudo identificar el formato de la imagen.")
-
-        pixeles = _leer_pixeles_grises(imagen)
+        if formato == "PNG":
+            archivo.seek(0)
+            with Image.open(archivo, formats=("PNG",)) as verificada:
+                pixeles = _leer_pixeles_grises(verificada)
 
     return ImageData(
         pixels=pixeles,
         source_format=formato,
         normalization="Intensidad de 8 bits dividida entre 255",
     )
+
+
+def leer_png_gris(ruta: Path) -> NDArray[np.float32]:
+    return cargar_png_gris(ruta).pixels
+
+
+def cargar_png_gris(ruta: Path) -> ImageData:
+    return _cargar_gris(ruta, ("PNG",))
+
+
+def cargar_imagen_gris(ruta: Path) -> ImageData:
+    return _cargar_gris(ruta, ("JPEG", "PNG"))

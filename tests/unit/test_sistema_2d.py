@@ -1,3 +1,4 @@
+from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
@@ -203,3 +204,55 @@ def test_rechaza_correspondencia_invalida(filas: dict) -> None:
 def test_rechaza_umbral_invalido(umbral: float) -> None:
     with pytest.raises(ValueError, match="umbral"):
         sistema_2d.crear_mascara_2d(np.array([[0.5]]), umbral)
+
+
+@pytest.mark.parametrize(
+    ("brillos", "semillas"),
+    [
+        ([0, 0, 1, 1], {(0, 0): 0, (0, 1): 1}),
+        ([0, 0, 1, 1, 0], {(0, 0): 0, (0, 1): 1}),
+        ([0, 0, 1, 1, 0, 0, 0], {(0, 0): 0, (0, 1): 1, (0, 4): 0}),
+    ],
+)
+def test_rechaza_sistema_representado_invalido(brillos, semillas) -> None:
+    with pytest.raises(SystemBuildError) as error:
+        sistema_2d.construir_sistema_2d(np.array([brillos], dtype=float), semillas, 40)
+
+    assert error.value.code == SystemBuildCode.INVALID_SYSTEM
+
+
+def test_testigo_negativo_del_caso_indefinido() -> None:
+    # Para z=(1,1,1), z^T A z es la suma de todos los coeficientes.
+    w = float(np.exp(-40.0))
+    filas = [[1, -1, 0], [-1, 1, -w], [0, -w, w]]
+
+    assert sum(Fraction(v) for fila in filas for v in fila) == -Fraction(w)
+
+
+def test_contraste_con_beta_cero_conserva_el_anclaje() -> None:
+    imagen = np.array([[0, 0, 1, 1]], dtype=float)
+    sistema = sistema_2d.construir_sistema_2d(imagen, {(0, 0): 0, (0, 1): 1}, 0)
+
+    np.testing.assert_array_equal(sistema.A.toarray(), [[2, -1], [-1, 1]])
+    np.testing.assert_array_equal(sistema.b, [1, 0])
+
+
+def test_acepta_sistemas_ordinarios_con_redondeo() -> None:
+    rng = np.random.default_rng(71029)
+    con_margen_negativo = 0
+
+    for alto, ancho in [(1, 3), (1, 5), (2, 2), (2, 3), (3, 2), (3, 4), (4, 3)]:
+        for beta in (0, 0.5, 2, 8):
+            for _ in range(8):
+                imagen = rng.integers(256, size=(alto, ancho)).astype(float) / 255
+                i, j = rng.choice(imagen.size, size=2, replace=False)
+                semillas = {divmod(int(i), ancho): 0, divmod(int(j), ancho): 1}
+
+                sistema = sistema_2d.construir_sistema_2d(imagen, semillas, beta)
+                filas = sistema.A.toarray()  # Solo para estas matrices diminutas.
+                assert np.linalg.cholesky(filas).shape == filas.shape
+
+                if any(sum(Fraction(float(v)) for v in fila) < 0 for fila in filas):
+                    con_margen_negativo += 1
+
+    assert con_margen_negativo > 0

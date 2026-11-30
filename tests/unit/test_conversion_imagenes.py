@@ -185,3 +185,40 @@ def test_jpeg_gris_conserva_los_pixeles_decodificados(tmp_path: Path, modo: str)
 
     assert datos.source_format == "JPEG"
     np.testing.assert_array_equal(datos.pixels, esperado)
+
+
+@pytest.mark.parametrize("lector", [leer_png_gris, cargar_imagen_gris])
+@pytest.mark.parametrize("defecto", ["sin_iend", "crc_idat"])
+def test_rechaza_png_corrupto(tmp_path: Path, lector, defecto: str) -> None:
+    ruta = tmp_path / "gris.png"
+    Image.new("L", (3, 2), 80).save(ruta)
+    datos = bytearray(ruta.read_bytes())
+
+    if defecto == "sin_iend":
+        # Quitamos el bloque que marca el final del PNG.
+        assert datos[-8:-4] == b"IEND"
+        del datos[-12:]
+    else:
+        # Alteramos el CRC de IDAT y conservamos los píxeles comprimidos.
+        tipo = datos.index(b"IDAT")
+        longitud = int.from_bytes(datos[tipo - 4 : tipo], "big")
+        datos[tipo + 4 + longitud] ^= 1
+
+    ruta.write_bytes(datos)
+
+    with pytest.raises(OSError):
+        lector(ruta)
+
+
+@pytest.mark.parametrize("lector", [leer_png_gris, cargar_imagen_gris])
+def test_rechaza_png_animado(tmp_path: Path, lector) -> None:
+    ruta = tmp_path / "animado.png"
+    primero = Image.new("L", (3, 2), 80)
+    segundo = Image.new("L", (3, 2), 160)
+    primero.save(ruta, save_all=True, append_images=[segundo], duration=100, loop=0)
+
+    with Image.open(ruta) as control:
+        assert control.n_frames == 2
+
+    with pytest.raises(ValueError, match="estático"):
+        lector(ruta)

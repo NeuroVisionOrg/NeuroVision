@@ -3,7 +3,8 @@ from math import exp, isfinite
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.sparse import lil_array
+from scipy.sparse import csr_array, lil_array
+from scipy.sparse.csgraph import connected_components
 
 from contratos.fallos_segmentacion import SystemBuildCode, SystemBuildError
 from contratos.sistema import LinearSystem
@@ -96,6 +97,48 @@ def peso_entre_vecinos(intensidad_a: float, intensidad_b: float, beta: float) ->
     return peso
 
 
+def _unidades_binarias(valor: float) -> int:
+    """Expresa un float64 finito en unidades de 2**-1074, sin redondear."""
+    numerador, denominador = valor.as_integer_ratio()
+    return numerador << (1075 - denominador.bit_length())
+
+
+def _validar_sistema_representado(matriz: csr_array) -> None:
+    """Certifica cada componente de la CSR simétrica construida con pesos positivos."""
+    cantidad, componente = connected_components(matriz, directed=False)
+    tamanos = np.bincount(componente, minlength=cantidad)
+    anclas = [0] * cantidad
+    perdidas = [0] * cantidad
+    arista_minima: list[int | None] = [None] * cantidad
+
+    for fila, etiqueta in enumerate(componente):
+        grupo = int(etiqueta)
+        margen = 0
+        inicio, fin = matriz.indptr[fila : fila + 2]
+
+        for k in range(inicio, fin):
+            valor = _unidades_binarias(float(matriz.data[k]))
+            margen += valor
+
+            if matriz.indices[k] != fila:
+                peso = -valor
+                anterior = arista_minima[grupo]
+                if anterior is None or peso < anterior:
+                    arista_minima[grupo] = peso
+
+        anclas[grupo] = max(anclas[grupo], margen)
+        perdidas[grupo] += max(0, -margen)
+
+    for grupo, ancla in enumerate(anclas):
+        arista = arista_minima[grupo]
+        respaldo = ancla if arista is None else min(ancla, arista)
+
+        # Un camino desde el ancla tiene como máximo n-1 aristas.
+        # Cauchy-Schwarz acota x_i² por n * energía / respaldo.
+        if respaldo <= int(tamanos[grupo]) * perdidas[grupo]:
+            raise SystemBuildError(SystemBuildCode.INVALID_SYSTEM)
+
+
 def construir_sistema_2d(
     imagen: NDArray[np.float32] | NDArray[np.float64],
     semillas: dict[tuple[int, int], int],
@@ -131,7 +174,9 @@ def construir_sistema_2d(
                 columna = fila_de[vecino]
                 matriz[fila, columna] = -peso
 
-    return LinearSystem(A=matriz.tocsr(), b=vector)
+    sistema = LinearSystem(A=matriz.tocsr(), b=vector)
+    _validar_sistema_representado(sistema.A)
+    return sistema
 
 
 def reconstruir_probabilidades_2d(
