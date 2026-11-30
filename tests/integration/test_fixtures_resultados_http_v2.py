@@ -212,11 +212,10 @@ def _respuesta(response: httpx.Response) -> dict[str, Any]:
 
 
 def _configurar(
-    source: dict[str, Any], originales: dict[str, Any]
+    source: dict[str, Any], originales: dict[str, Any], limits: ResourceLimits
 ) -> tuple[FastAPI, DoblesResultados]:
     run = source["response"]["body"]
     mode = run["geometry"]["mode"]
-    limits = _limites()
     # Usar un snapshot valido del mismo modo, incluso para peticiones invalidas.
     valid = originales["segment_2d_ok" if mode == "2d" else "segment_3d_partial"]
     translation = ReferenceDouble(parse_evaluation(_evaluacion(valid), limits))
@@ -283,10 +282,13 @@ def _verificar_llamadas(
 
 
 def _capturar(
-    caso: CasoResultado, originales: dict[str, Any], anteriores: dict[str, Any]
+    caso: CasoResultado,
+    originales: dict[str, Any],
+    anteriores: dict[str, Any],
+    limits: ResourceLimits,
 ) -> dict[str, Any]:
     source = originales[caso.origen]
-    app, doubles = _configurar(source, originales)
+    app, doubles = _configurar(source, originales, limits)
     multipart = _peticion(caso, source, anteriores)
     path = "/api/v1/evaluar" if caso.operacion == "evaluate" else "/api/v1/exportar"
     response = _post(app, path, multipart)
@@ -301,13 +303,14 @@ def _capturar(
     }
 
 
-def generar_ejemplos() -> dict[str, Any]:
+def generar_ejemplos(*, limits: ResourceLimits | None = None) -> dict[str, Any]:
     """Paquete conjunto PL05.2a; mantiene las identidades del primer incremento."""
-    initial = generar_segmentacion()
+    initial = generar_segmentacion(limits=limits)
+    result_limits = _limites() if limits is None else limits
     originales = {item["name"]: item for item in initial["examples"]}
     anteriores: dict[str, Any] = {}
     for caso in _CASOS:
-        anteriores[caso.nombre] = _capturar(caso, originales, anteriores)
+        anteriores[caso.nombre] = _capturar(caso, originales, anteriores, result_limits)
     return {
         **initial,
         "scope": "PL05.2a.1+PL05.2a.2",
