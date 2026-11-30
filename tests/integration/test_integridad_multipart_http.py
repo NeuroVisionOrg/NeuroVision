@@ -3,6 +3,7 @@
 import json
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from hashlib import sha256
 
 import httpx
 import pytest
@@ -128,6 +129,10 @@ def _post(
     [
         (b"--\r\n", _MEDIA_TYPE),
         (b"--", 'multipart/form-data; boundary="nv-integrity-fixture"'),
+        (b"-- \t", _MEDIA_TYPE),
+        (b"-- \t\r\n", _MEDIA_TYPE),
+        (b"--\r\nepilogo sintetico", _MEDIA_TYPE),
+        (b"--\t \r\nepilogo\r\n--" + _BOUNDARY + b"--X", _MEDIA_TYPE),
     ],
 )
 def test_multipart_completo(case: RouteCase, tail: bytes, media: str) -> None:
@@ -141,8 +146,36 @@ def test_multipart_completo(case: RouteCase, tail: bytes, media: str) -> None:
 
 @pytest.mark.parametrize(
     "tail",
-    [b"\r\n", b"-", b'\r\nContent-Disposition: form-data; name="extra"\r\n'],
-    ids=["parte_abierta", "cierre_truncado", "cabecera_incompleta"],
+    [
+        b"\r\n",
+        b"-",
+        b'\r\nContent-Disposition: form-data; name="extra"\r\n',
+        b"--X",
+        b"---",
+        b"--\rX",
+        b"--\x00",
+        b"--\r",
+        b"--\n",
+        b"-- \tX",
+        b"-- \t\r",
+        b"--\v\r\n",
+        b"--X\r\n--" + _BOUNDARY + b"--\r\n",
+    ],
+    ids=[
+        "parte_abierta",
+        "cierre_truncado",
+        "cabecera_incompleta",
+        "sufijo_arbitrario",
+        "tercer_guion",
+        "crlf_invalido",
+        "nul",
+        "cr_sin_lf",
+        "lf_sin_cr",
+        "relleno_con_texto",
+        "relleno_cr_incompleto",
+        "relleno_no_permitido",
+        "segundo_cierre_no_repara",
+    ],
 )
 def test_multipart_incompleto_rechazado_sin_proveedores(case: RouteCase, tail: bytes) -> None:
     before = case.calls()
@@ -158,20 +191,42 @@ def test_multipart_incompleto_rechazado_sin_proveedores(case: RouteCase, tail: b
     assert before != case.calls()
 
 
-def test_multipart_cabecera_invalida_recupera_cupo(case: RouteCase) -> None:
+def test_multipart_cabecera_invalida_recupera_cupo(
+    case: RouteCase, caplog: pytest.LogCaptureFixture
+) -> None:
     before = case.calls()
-    body = _part(*case.parts[0]) + b"--" + _BOUNDARY + b"\r\n@invalid-header\r\n"
+    # Incluir cierre para alcanzar el parser aun con el preflight estricto.
+    body = (
+        _part(*case.parts[0])
+        + b"--"
+        + _BOUNDARY
+        + b"\r\n@"
+        + _PRIVATE.encode()
+        + b"\r\n\r\ncontenido\r\n--"
+        + _BOUNDARY
+        + b"--\r\n"
+    )
     with TestClient(case.app) as client:
         response = _post(client, case, body)
         assert response.status_code == 400
         assert response.json()["error"]["code"] == "MALFORMED_REQUEST"
         assert before == case.calls()
+        assert _PRIVATE not in response.text
+        assert _PRIVATE not in caplog.text
         assert _post(client, case, _body(case)).status_code == 200
 
 
-def test_marcador_dentro_de_archivo_no_es_cierre(limits: ResourceLimits) -> None:
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"\x00\xffdata--" + _BOUNDARY + b"--",
+        b"\x00\xffdata\r\n--" + _BOUNDARY[:-1] + b"X--",
+        b"\x00\xffdata\r\n--" + _BOUNDARY[:8] + b"\x00--",
+    ],
+    ids=["sin_crlf", "prefijo_distinto", "prefijo_parcial"],
+)
+def test_marcador_dentro_de_archivo_no_es_cierre(limits: ResourceLimits, content: bytes) -> None:
     translation = preview.TranslationDouble()
-    content = b"\x00\xffdata--" + _BOUNDARY + b"--"
     case = RouteCase(
         create_app(limits, translation=translation),
         "/api/v1/previsualizar",
@@ -179,12 +234,14 @@ def test_marcador_dentro_de_archivo_no_es_cierre(limits: ResourceLimits) -> None
         lambda: tuple(translation.calls),
     )
     with TestClient(case.app) as client:
-        # El marcador sin CRLF dentro del binario no cierra el multipart.
+        # Un marcador parecido dentro del binario no cierra el multipart.
         response = _post(client, case, _body(case, b"\r\n"))
         assert response.status_code == 400
         assert response.json()["error"]["code"] == "MALFORMED_REQUEST"
         assert not translation.calls
-        assert _post(client, case, _body(case)).status_code == 200
+        recovery = _post(client, case, _body(case))
+        assert recovery.status_code == 200
+        assert recovery.json()["input_id"] == sha256(content).hexdigest()
 
 
 @pytest.mark.parametrize(

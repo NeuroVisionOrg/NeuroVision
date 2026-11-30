@@ -65,26 +65,50 @@ async def _recibir_acotado(
     return replay
 
 
+def _verificar_sufijo_multipart(body: bytes, offset: int) -> None:
+    """RFC 2046, 5.1.1: relleno SP/HTAB y CRLF opcional con epilogo."""
+    while offset < len(body) and body[offset] in b" \t":
+        offset += 1
+    if offset < len(body) and not body.startswith(b"\r\n", offset):
+        raise RequestContractError(MALFORMED)
+
+
 def _verificar_cierre_multipart(content_type: str, body: bytes) -> None:
-    """Exige la notificacion de fin del parser; finalize puede no validarla."""
+    """Exige un cierre reconocido por el parser y un sufijo valido."""
     completed = False
+    part_ended = False
 
     def on_end() -> None:
         nonlocal completed
         completed = True
+
+    def on_part_end() -> None:
+        nonlocal part_ended
+        part_ended = True
 
     try:
         _, options = parse_options_header(content_type)
         boundary = options.get(b"boundary")
         if not boundary:
             raise RequestContractError(MALFORMED)
-        parser = MultipartParser(boundary, {"on_end": on_end})
-        consumed = parser.write(body)
+        # El delimitador exacto al inicio de linea no puede aparecer dentro
+        # de una parte valida (RFC 2046). Nunca saltar a un cierre posterior
+        # para reparar el primero, ni aceptar solo por encontrar estos bytes.
+        marker = b"\r\n--" + boundary + b"--"
+        start = body.find(marker)
+        if start < 0:
+            raise RequestContractError(MALFORMED)
+        end = start + len(marker)
+        # on_end se emite al reconocer los dos guiones, antes del epilogo.
+        # Acotar write al candidato permite verificar su sufijo por separado.
+        parser = MultipartParser(boundary, {"on_end": on_end, "on_part_end": on_part_end})
+        consumed = parser.write(body[:end])
+        if not completed or not part_ended or consumed != end:
+            raise RequestContractError(MALFORMED)
         parser.finalize()
     except (FormParserError, UnicodeError):
         raise RequestContractError(MALFORMED) from None
-    if not completed or consumed != len(body):
-        raise RequestContractError(MALFORMED)
+    _verificar_sufijo_multipart(body, end)
 
 
 async def validar_multipart_completo(request: Request) -> None:
