@@ -6,6 +6,8 @@ from enum import StrEnum
 import numpy as np
 from numpy.typing import NDArray
 
+from contratos.fallos_segmentacion import SelectionCode, SelectionError
+
 _IMAGE_DIMENSIONS = 2
 
 
@@ -64,7 +66,7 @@ class ROISelection:
         if self.x_min < 0 or self.y_min < 0:
             raise ValueError("la ROI no puede tener coordenadas negativas")
         if self.x_min >= self.x_max or self.y_min >= self.y_max:
-            raise ValueError("la ROI debe tener un área positiva")
+            raise SelectionError(SelectionCode.INVALID_ROI, "la ROI debe tener un área positiva")
 
     @property
     def width(self) -> int:
@@ -105,7 +107,11 @@ class SeedSelection:
     def __post_init__(self) -> None:
         coordinates = [(seed.x, seed.y) for seed in self.seeds]
         if len(coordinates) != len(set(coordinates)):
-            raise ValueError("no puede haber semillas repetidas en un mismo píxel")
+            raise SelectionError(
+                SelectionCode.DUPLICATE_SEEDS, "no puede haber semillas repetidas en un mismo píxel"
+            )
         labels = {seed.label for seed in self.seeds}
         if labels != {SeedLabel.FOREGROUND, SeedLabel.BACKGROUND}:
-            raise ValueError("se necesitan semillas de primer plano y fondo")
+            raise SelectionError(
+                SelectionCode.MISSING_SEED_CLASS, "se necesitan semillas de primer plano y fondo"
+            )

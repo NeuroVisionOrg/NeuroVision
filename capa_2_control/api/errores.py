@@ -16,9 +16,12 @@ from capa_2_control.api.dto_entrada import (
     RequestDTO,
     SegmentRequest2D,
     SegmentRequest3D,
+    parsear_segment_request,
 )
-from capa_2_control.api.limites import parsear_preview_acotada, parsear_segmentacion_acotada
+from capa_2_control.api.limites import parsear_preview_acotada, validar_presupuesto_segmentacion
 from capa_2_control.recursos import ResourceCode, ResourceLimitError, ResourceLimits
+from contratos.admision import DataReadCode, DataReadError
+from contratos.fallos_segmentacion import SelectionCode, SelectionError
 
 
 class DiagnosticMessage(RequestDTO):
@@ -58,6 +61,15 @@ UNSUPPORTED_VERSION = PublicError(
     400, "UNSUPPORTED_CONTRACT_VERSION", "request", "Version de contrato no soportada."
 )
 INTERNAL = PublicError(500, "INTERNAL_ERROR", "control", "Error interno de procesamiento.")
+INVALID_REFERENCE = PublicError(
+    422, "INVALID_REFERENCE", "reference", "Referencia o asociacion no valida."
+)
+INVALID_RESULT = PublicError(
+    422, "INVALID_RESULT", "result", "Resultado reenviado no valido para la operacion."
+)
+EXPORT_NOT_AVAILABLE = PublicError(
+    422, "EXPORT_NOT_AVAILABLE", "export", "Exportacion no disponible para esta ejecucion."
+)
 
 _RESOURCES = {
     ResourceCode.FILE_TOO_LARGE: PublicError(
@@ -77,6 +89,40 @@ _RESOURCES = {
     ),
     ResourceCode.RESOURCE_BUSY: PublicError(
         503, "RESOURCE_BUSY", "control", "Capacidad ocupada. Intente nuevamente."
+    ),
+}
+
+_READ_ERRORS = {
+    DataReadCode.UNSUPPORTED_FORMAT: PublicError(
+        415, "UNSUPPORTED_FORMAT", "input", "Formato no soportado."
+    ),
+    DataReadCode.INVALID_IMAGE: PublicError(
+        422, "INVALID_IMAGE", "input", "Archivo de imagen no valido."
+    ),
+    DataReadCode.UNSUPPORTED_COLOR: PublicError(
+        422, "UNSUPPORTED_COLOR", "input", "Se requiere intensidad escalar."
+    ),
+    DataReadCode.UNSUPPORTED_GEOMETRY: PublicError(
+        422, "UNSUPPORTED_GEOMETRY", "input", "Geometria no admitida."
+    ),
+    DataReadCode.DECOMPRESSED_LIMIT: PublicError(
+        413, "DECOMPRESSED_LIMIT", "input", "Los datos exceden el limite de admision."
+    ),
+}
+
+_SELECTION_ERRORS: dict[str, PublicError] = {
+    SelectionCode.INVALID_ROI: PublicError(422, "INVALID_ROI", "selection", "ROI no valida."),
+    SelectionCode.SEED_OUT_OF_BOUNDS: PublicError(
+        422, "SEED_OUT_OF_BOUNDS", "selection", "Semilla fuera de la ROI."
+    ),
+    SelectionCode.MISSING_SEED_CLASS: PublicError(
+        422, "MISSING_SEED_CLASS", "selection", "Marque semillas de primer plano y fondo."
+    ),
+    SelectionCode.DUPLICATE_SEEDS: PublicError(
+        422, "DUPLICATE_SEEDS", "selection", "No se admiten posiciones duplicadas."
+    ),
+    SelectionCode.NO_UNKNOWNS: PublicError(
+        422, "NO_UNKNOWNS", "selection", "No quedan incognitas."
     ),
 }
 
@@ -104,6 +150,14 @@ class RequestContractError(ValueError):
         self.request_id = request_id
 
 
+def error_lectura(error: DataReadError) -> PublicError:
+    return _READ_ERRORS[error.code]
+
+
+def error_seleccion(error: SelectionError) -> PublicError:
+    return _SELECTION_ERRORS[error.code]
+
+
 def error_recursos(error: ResourceLimitError) -> PublicError:
     return _RESOURCES[error.code]
 
@@ -118,13 +172,35 @@ def error_validacion(error: ValidationError) -> PublicError:
     if any(d["type"] in {"extra_forbidden", "json_invalid", "union_tag_invalid"} for d in details):
         return MALFORMED
     for detail in details:
+        selection = _SELECTION_ERRORS.get(detail["type"])
+        if selection is not None:
+            return selection
         location = detail["loc"]
         if location and location[0] in ("2d", "3d"):
             location = location[1:]
         field = location[0] if location else None
         if isinstance(field, str) and field in _FIELDS:
             return _FIELDS[field]
-    # Las validaciones de composicion de raiz aun no tienen codigos tipados.
+        if field == "seeds" and detail["type"] == "greater_than_equal":
+            return _SELECTION_ERRORS[SelectionCode.SEED_OUT_OF_BOUNDS]
+    return MALFORMED
+
+
+def error_validacion_resultados(error: ValidationError) -> PublicError:
+    """Conserva errores de esquema y version; distingue incoherencias del snapshot."""
+    public = error_validacion(error)
+    if public != MALFORMED:
+        return public
+    details = error.errors(include_input=False, include_context=False, include_url=False)
+    if details and all(
+        detail["type"] == "value_error"
+        and (
+            detail["loc"][:1] == ("snapshot",)
+            or detail["loc"][:2] in (("numeric_csv", "snapshot"), ("processed_png", "snapshot"))
+        )
+        for detail in details
+    ):
+        return INVALID_RESULT
     return MALFORMED
 
 
@@ -138,10 +214,16 @@ def parsear_preview_http(content: bytes, limits: ResourceLimits) -> PreviewReque
 def parsear_segmentacion_http(
     content: bytes, limits: ResourceLimits
 ) -> SegmentRequest2D | SegmentRequest3D:
+    limits.validar_json(len(content))
     try:
-        return parsear_segmentacion_acotada(content, limits)
+        dto = parsear_segment_request(content)
     except ValidationError as error:
         raise RequestContractError(error_validacion(error)) from None
+    try:
+        validar_presupuesto_segmentacion(dto, limits)
+    except ResourceLimitError as error:
+        raise RequestContractError(error_recursos(error), dto.request_id) from None
+    return dto
 
 
 async def _error_http(_request: Request, error: Exception) -> JSONResponse:

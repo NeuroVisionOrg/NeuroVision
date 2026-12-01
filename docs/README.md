@@ -16,7 +16,11 @@ Línea base de diseño aprobada por el líder; integración, revisión de respon
 | Anexo de datos | [Anexo_validacion_datos.md](Anexo_validacion_datos.md) | `Anexo_validacion_datos_v0.2.md` |
 | Anexo de reconciliación | [Anexo_reconciliacion_H1.md](Anexo_reconciliacion_H1.md) | `Anexo_reconciliacion_H1.md` |
 | Anexo de compatibilidad 3D | [Anexo_compatibilidad_3D.md](Anexo_compatibilidad_3D.md) | Evidencia local de H1 |
-| Registro de decisiones | [decisiones/registro.md](decisiones/registro.md) | `03_Registro_de_decisiones_v1.9.md` |
+| Anexo de configuración piloto | [Anexo_configuracion_piloto.md](Anexo_configuracion_piloto.md) | PL05.2c.3: configuración y evidencia local sintética |
+| Anexo de trazabilidad de aceptación | [Anexo_trazabilidad_aceptacion.md](Anexo_trazabilidad_aceptacion.md) | PL05.2d.1: evidencia parcial y criterios pendientes |
+| Anexo de registro de evidencias | [Anexo_registro_evidencias.md](Anexo_registro_evidencias.md) | PL05.2d.2: resultados, procedencia y cierres pendientes |
+| Anexo de protocolo de aceptación | [Anexo_protocolo_aceptacion.md](Anexo_protocolo_aceptacion.md) | PL05.2d.3: recorridos, fallos y puertas de entrega |
+| Registro de decisiones | [decisiones/registro.md](decisiones/registro.md) | Registro histórico v1.9 y actualización del 29 de noviembre |
 
 Se conservan las rutas existentes de modelo matemático, contratos y plan de pruebas para evitar duplicidad y facilitar la reconciliación de la rama numérica. Esta elección ajusta únicamente la propuesta de nombres del anexo H1, no el alcance. Los nombres versionados y versiones anteriores citados en el registro identifican documentos históricos, no especificaciones activas adicionales. El historial Git conserva el contenido anterior de las tres rutas reemplazadas.
 

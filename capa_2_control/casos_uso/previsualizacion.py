@@ -21,8 +21,10 @@ class PreviewOperations(Protocol):
     def previsualizar(self, data: DecodedData) -> PreviewData: ...
 
 
-def _misma_geometria(left: InputGeometry, right: InputGeometry) -> bool:
-    """Compara identidad geometrica sin depender de los DTO HTTP."""
+def misma_geometria(
+    left: InputGeometry, right: InputGeometry, *, incluir_tolerancia: bool = True
+) -> bool:
+    """Compara metadatos exactos; la tolerancia interna no viaja en el DTO."""
     if (left.mode, left.original_shape, left.work_shape, left.source_format) != (
         right.mode,
         right.original_shape,
@@ -37,17 +39,26 @@ def _misma_geometria(left: InputGeometry, right: InputGeometry) -> bool:
         a.spacing_mm == b.spacing_mm
         and a.axis_codes == b.axis_codes
         and a.affine_source == b.affine_source
-        and a.atol_mm == b.atol_mm
+        and (not incluir_tolerancia or a.atol_mm == b.atol_mm)
         and np.array_equal(a.h_original, b.h_original)
         and np.array_equal(a.h_work, b.h_work)
         and np.array_equal(a.t_work_to_original, b.t_work_to_original)
     )
 
 
-def preparar_previsualizacion(
-    content: bytes, mode: InputMode, limits: ResourceLimits, operations: PreviewOperations
-) -> PreviewData:
-    """Revalida identidad y geometria; no sustituye la admision previa del lector."""
+class InputMismatchError(ValueError):
+    """La identidad declarada no corresponde a la entrada de la ejecucion."""
+
+
+def leer_datos_verificados(
+    content: bytes,
+    mode: InputMode,
+    limits: ResourceLimits,
+    operations: PreviewOperations,
+    *,
+    expected_input_id: str | None = None,
+) -> DecodedData:
+    """Revalida identidad; no sustituye la admision previa del lector."""
     limits.validar_archivo(len(content))
     read_limits = DataReadLimits(
         max_decompressed_bytes=limits.max_decompressed_bytes,
@@ -55,11 +66,30 @@ def preparar_previsualizacion(
         max_domain_elements=limits.max_domain_elements,
     )
     digest = sha256(content).hexdigest()
+    if expected_input_id is not None and digest != expected_input_id:
+        raise InputMismatchError("El archivo no coincide con la entrada previsualizada.")
     data = operations.leer_datos(content, mode, limits=read_limits)
     validar_datos_decodificados(data, limits)
     if data.source_digest != digest or data.geometry.mode != mode:
         raise RuntimeError("Traduccion devolvio una identidad o modo incompatible")
+    return data
+
+
+def previsualizar_datos_verificados(
+    data: DecodedData, operations: PreviewOperations
+) -> PreviewData:
+    """Comprueba que la vista conserva la identidad y la geometria decodificadas."""
     preview = operations.previsualizar(data)
-    if preview.input_id != digest or not _misma_geometria(preview.geometry, data.geometry):
+    if preview.input_id != data.source_digest or not misma_geometria(
+        preview.geometry, data.geometry
+    ):
         raise RuntimeError("Traduccion devolvio una vista de otro dominio")
     return preview
+
+
+def preparar_previsualizacion(
+    content: bytes, mode: InputMode, limits: ResourceLimits, operations: PreviewOperations
+) -> PreviewData:
+    """Prepara la vista con las mismas comprobaciones de entrada de segmentacion."""
+    data = leer_datos_verificados(content, mode, limits, operations)
+    return previsualizar_datos_verificados(data, operations)
