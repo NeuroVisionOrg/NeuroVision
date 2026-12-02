@@ -139,3 +139,24 @@ def caso_tumor_esferico(
     fondo[:, [0, -1], :] = True
     fondo[:, :, [0, -1]] = True
     return construir_caso(volumen, tumor, fondo, beta=beta)
+
+
+def sistema_fx01() -> LinearSystem:
+    """FX-01 (2D): A=[[2,-1],[-1,2]], b=[0,1]; solución exacta [1/3, 2/3]."""
+    return LinearSystem(A=csr_array(np.array([[2.0, -1.0], [-1.0, 2.0]])), b=np.array([0.0, 1.0]))
+
+
+def sistema_fx02() -> LinearSystem:
+    """FX-02 (3D): volumen (4,2,2) con ocho incógnitas en los planos i=1 e i=2.
+
+    Construido directamente como CSR según el plan de pruebas: diagonal 13/4, -1 entre
+    vecinos del mismo plano y -1/4 con el índice correspondiente del otro plano;
+    b=[0,0,0,0,1,1,1,1]. Solución exacta: 1/6 en el plano i=1 y 5/6 en el plano i=2.
+    """
+    a = np.diag(np.full(8, 13 / 4))
+    for plano in (0, 4):
+        for p, q in ((0, 1), (0, 2), (1, 3), (2, 3)):
+            a[plano + p, plano + q] = a[plano + q, plano + p] = -1.0
+    for p in range(4):
+        a[p, p + 4] = a[p + 4, p] = -0.25
+    return LinearSystem(A=csr_array(a), b=np.array([0.0] * 4 + [1.0] * 4))
