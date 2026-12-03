@@ -270,15 +270,32 @@ def test_mt06_fallo_real_en_el_residuo_inicial() -> None:
 
 def test_mt06_fallo_real_despues_de_varios_barridos() -> None:
     # Fallo aritmético real: con A no definida positiva, SOR diverge; tras varios barridos
-    # evaluados, el residuo se desborda antes que los iterados.
+    # evaluados, una actualización de x se desborda. La norma escalada del residuo ya no
+    # desborda antes de tiempo, así que el primer valor no finito aparece en el iterado.
     resultado = resolver_sor(sistema_divergente(), configuracion(omega=1.9, max_iterations=5000))
     assert resultado.status == SolverStatus.NUMERICAL_FAILURE
-    assert resultado.failure_code == FALLO_RESIDUO
+    assert resultado.failure_code == FALLO_ITERADO
     assert resultado.solution is None
-    assert resultado.iterations >= 1
+    assert resultado.iterations > 1
     assert resultado.failed_at_sweep == resultado.iterations + 1
     assert len(resultado.residual_history) == resultado.iterations + 1
     assert all(np.isfinite(resultado.residual_history))
+
+
+def test_mt06_fallo_real_del_residuo_con_iterados_finitos() -> None:
+    # Fallo aritmético real: A = [[1, 1e300], [1, 1]], b = [0, 1], omega = 1.
+    # Barrido 1: x = (0, 1), residuo 1e300. Barrido 2: x = (-1e300, 1e300), ambos finitos,
+    # pero la fila 1 de A x vale -1e300 + 1e300 * 1e300, que desborda a infinito.
+    sistema = LinearSystem(
+        A=csr_array(np.array([[1.0, 1e300], [1.0, 1.0]])), b=np.array([0.0, 1.0])
+    )
+    resultado = resolver_sor(sistema, configuracion(omega=1.0, max_iterations=50))
+    assert resultado.status == SolverStatus.NUMERICAL_FAILURE
+    assert resultado.failure_code == FALLO_RESIDUO
+    assert resultado.solution is None
+    assert resultado.iterations == resultado.sweeps == 1
+    assert resultado.residual_history == (1.0, 1e300)
+    assert resultado.failed_at_sweep == 2
 
 
 def test_mt06_fallo_real_por_actualizacion_no_finita() -> None:
