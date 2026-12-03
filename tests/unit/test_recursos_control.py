@@ -296,12 +296,14 @@ def _preview(mode: InputMode) -> PreviewData:
 
 @pytest.mark.parametrize("mode", list(InputMode))
 def test_serializacion_exacta_con_presupuesto(limits: ResourceLimits, mode: InputMode) -> None:
-    preview = _preview(mode)
+    preview = replace(_preview(mode), preparation_version="versi\u00f3n-1")
     response = serializar_preview_acotada(preview, limits)
     dto = PreviewDTO.model_validate_json(response)
     assert dto.geometry.mode == mode.value
     assert dto.view.shape == preview.geometry.work_shape
-    assert dto.warnings == preview.warnings
+    assert dto.warnings == ("PREVIEW_WARNING",)
+    assert dto.preparation_version == preview.preparation_version
+    assert len(response) > len(response.decode("utf-8"))
     assert (
         serializar_preview_acotada(preview, replace(limits, max_response_bytes=len(response)))
         == response
