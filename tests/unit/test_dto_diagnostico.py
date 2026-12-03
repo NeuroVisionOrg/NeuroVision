@@ -109,6 +109,7 @@ def test_convergencia_inicial_preserva_residuo_cero() -> None:
         initial_residual=0.0,
         final_residual=0.0,
         residual_history=(0.0,),
+        stopping_threshold=1e-10,
     )
     dto = a_dto_solver(result)
     assert dto.residual_history == (0.0,)
@@ -183,3 +184,105 @@ def test_maximo_exige_agotar_iteraciones() -> None:
     payload["max_iterations"] = 3
     with pytest.raises(ValidationError):
         SolverDiagnosticDTO.model_validate_json(json.dumps(payload))
+
+
+@pytest.mark.parametrize("via", ["dominio", "dto"])
+@pytest.mark.parametrize(
+    ("base", "changes", "message"),
+    [
+        pytest.param(_resultado(), {"atol": 1e-3}, "umbral efectivo", id="tau-menor-atol"),
+        pytest.param(
+            _resultado(),
+            {"rtol": 0.0, "atol": 1e-4, "stopping_threshold": 1e-3},
+            "umbral efectivo",
+            id="rtol-cero-tau-inflado",
+        ),
+        pytest.param(
+            _resultado(),
+            {"stopping_threshold": 1e-2},
+            "umbral efectivo",
+            id="zero-tau-inflado",
+        ),
+        pytest.param(
+            _resultado(),
+            {
+                "stopping_threshold": 1e-8,
+                "final_residual": 0.0,
+                "residual_history": (1.0, 1.2, 0.0),
+            },
+            "umbral efectivo",
+            id="zero-tau-reducido",
+        ),
+        pytest.param(_fallo_inicial(), {"atol": 1e-3}, "umbral efectivo", id="fallo-inicial-tau"),
+        pytest.param(
+            _resultado(),
+            {
+                "initial_residual": 1e-7,
+                "residual_history": (1e-7, 1.2, 1e-7),
+                "rtol": 0.0,
+                "atol": 1e-6,
+            },
+            "otro barrido",
+            id="convergencia-inicial-ignorada",
+        ),
+        pytest.param(
+            _resultado(),
+            {"residual_history": (1.0, 1e-7, 1e-7)},
+            "otro barrido",
+            id="convergencia-intermedia-ignorada",
+        ),
+        pytest.param(
+            _resultado(),
+            {"residual_history": (1.0, 1e-6, 1e-7)},
+            "otro barrido",
+            id="igualdad-umbral-ignorada",
+        ),
+        pytest.param(
+            _maximo(),
+            {"residual_history": (1.0, 1e-7, 0.1)},
+            "otro barrido",
+            id="maximo-tras-convergencia",
+        ),
+        pytest.param(
+            _fallo_intermedio(),
+            {
+                "iterations": 2,
+                "sweeps": 2,
+                "residual_history": (1.0, 1e-7, 1.2),
+                "max_iterations": 3,
+                "failed_at_sweep": 3,
+            },
+            "otro barrido",
+            id="fallo-tras-convergencia",
+        ),
+    ],
+)
+def test_aud02_rechaza_parada_incoherente(
+    via: str, base: SolverResult, changes: dict[str, object], message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        if via == "dominio":
+            replace(base, **changes)
+        else:
+            payload = a_dto_solver(base).model_dump(mode="json")
+            payload.update(changes)
+            SolverDiagnosticDTO.model_validate_json(json.dumps(payload), strict=True)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        pytest.param({"rtol": 0.0, "atol": 1e-4, "stopping_threshold": 1e-4}, id="solo-atol"),
+        pytest.param({"atol": 0.0}, id="solo-rtol"),
+        pytest.param({"initialization": "provided", "stopping_threshold": 1e-5}, id="x0-provided"),
+        pytest.param(
+            {"final_residual": 1e-6, "residual_history": (1.0, 1.2, 1e-6)},
+            id="ultimo-barrido-igual-tau",
+        ),
+    ],
+)
+def test_aud02_conserva_diagnosticos_validos(changes: dict[str, object]) -> None:
+    result = replace(_resultado(), **changes)
+    dto = a_dto_solver(result)
+    assert SolverDiagnosticDTO.model_validate_json(dto.model_dump_json(), strict=True) == dto
+    assert dto.residual_history == result.residual_history
