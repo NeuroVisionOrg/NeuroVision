@@ -23,6 +23,7 @@ from capa_2_control.api.errores import (
     error_recursos,
     error_validacion_resultados,
 )
+from capa_2_control.api.frontera_http import validar_multipart_completo
 from capa_2_control.casos_uso.exportacion import (
     NumericExportOperations,
     ProcessedExportOperations,
@@ -188,6 +189,7 @@ def crear_router_exportacion(
         if media_type != "multipart/form-data":
             raise RequestContractError(MALFORMED)
         with capacity.ocupar():
+            await validar_multipart_completo(request)
             try:
                 form = await request.form(
                     max_files=1, max_fields=1, max_part_size=limits.max_request_bytes
