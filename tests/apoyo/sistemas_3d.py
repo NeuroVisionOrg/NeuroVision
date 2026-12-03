@@ -11,6 +11,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 from scipy.sparse import coo_array, csr_array
+from scipy.sparse.linalg import ArpackNoConvergence, eigsh
 
 from contratos.sistema import LinearSystem
 
@@ -160,3 +161,45 @@ def sistema_fx02() -> LinearSystem:
     for p in range(4):
         a[p, p + 4] = a[p + 4, p] = -0.25
     return LinearSystem(A=csr_array(a), b=np.array([0.0] * 4 + [1.0] * 4))
+
+
+def valores_propios_extremos(sistema: LinearSystem) -> tuple[float, float]:
+    """Menor y mayor valor propio de A (densos si el sistema es pequeño, ARPACK si no)."""
+    if sistema.n <= 2000:
+        valores = np.linalg.eigvalsh(sistema.A.toarray())
+        return float(valores[0]), float(valores[-1])
+    mayor = eigsh(sistema.A, k=1, which="LA", return_eigenvectors=False)[0]
+    menor = eigsh(sistema.A.tocsc(), k=1, sigma=0, which="LM", return_eigenvectors=False)[0]
+    return float(menor), float(mayor)
+
+
+def es_spd_en_la_practica(sistema: LinearSystem, tolerancia: float = 1e-10) -> bool:
+    """A es simétrica y su menor valor propio no se confunde con el redondeo.
+
+    Se exige lambda_min > tolerancia * lambda_max. Una A definida positiva en teoría pero
+    con lambda_min del tamaño del redondeo (unos 1e-16 * lambda_max) es singular en la
+    práctica: SOR no puede distinguir su solución de muchas otras.
+    """
+    if abs(sistema.A - sistema.A.T).max() != 0:
+        return False
+    try:
+        menor, mayor = valores_propios_extremos(sistema)
+    except (ArpackNoConvergence, RuntimeError):
+        return False
+    return menor > tolerancia * mayor
+
+
+def esfera_binaria(lado: int) -> tuple[NDArray[np.float32], NDArray[np.bool_]]:
+    """Contraste extremo: esfera de intensidad 1 sobre fondo 0, sin ruido."""
+    z, y, x = np.indices((lado, lado, lado))
+    centro = (lado - 1) / 2
+    distancia = np.sqrt((z - centro) ** 2 + (y - centro) ** 2 + (x - centro) ** 2)
+    return np.where(distancia <= lado / 4, 1.0, 0.0).astype(np.float32), distancia <= lado / 8
+
+
+def borde_del_cubo(lado: int) -> NDArray[np.bool_]:
+    borde = np.zeros((lado, lado, lado), dtype=np.bool_)
+    borde[[0, -1], :, :] = True
+    borde[:, [0, -1], :] = True
+    borde[:, :, [0, -1]] = True
+    return borde
