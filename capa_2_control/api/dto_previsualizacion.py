@@ -145,5 +145,9 @@ def a_dto_preview(preview: PreviewData, *, max_view_bytes: int) -> PreviewDTO:
         view=codificar_arreglo(preview.uint8_view, max_bytes=max_view_bytes),
         display_min=preview.display_min,
         display_max=preview.display_max,
-        warnings=preview.warnings,
+        # Solo codigos publicos conocidos; no retransmitir texto del proveedor.
+        warnings=tuple(
+            "CONSTANT_INTENSITY" if warning == "CONSTANT_INTENSITY" else "PREVIEW_WARNING"
+            for warning in preview.warnings
+        ),
     )
