@@ -203,3 +203,38 @@ def borde_del_cubo(lado: int) -> NDArray[np.bool_]:
     borde[:, [0, -1], :] = True
     borde[:, :, [0, -1]] = True
     return borde
+
+
+def caso_fantoma_fx05(lado: int = 8) -> CasoRandomWalker3D:
+    """FX-05 del plan de pruebas: fantoma escalar de lado 8, 16 o 32.
+
+    Bloque interior [lado/4, 3 lado/4)^3 de intensidad 1 y exterior 0; todas las caras
+    externas sembradas como fondo y el cubo central de 2x2x2 como tumor; beta = ln(100).
+    """
+    if lado < 8 or lado % 4 != 0:
+        raise ValueError("el lado debe ser múltiplo de 4 y al menos 8")
+    q, c = lado // 4, lado // 2
+    volumen = np.zeros((lado, lado, lado), dtype=np.float32)
+    volumen[q : 3 * q, q : 3 * q, q : 3 * q] = 1.0
+    tumor = np.zeros_like(volumen, dtype=np.bool_)
+    tumor[c - 1 : c + 1, c - 1 : c + 1, c - 1 : c + 1] = True
+    return construir_caso(volumen, tumor, borde_del_cubo(lado), beta=float(np.log(100.0)))
+
+
+def caso_fantoma_2d(lado: int = 32) -> CasoRandomWalker3D:
+    """Versión 2D de FX-05 (volumen de una sola capa, 4 vecinos por píxel).
+
+    Cuadrado interior [lado/4, 3 lado/4)^2 de intensidad 1; borde de la imagen sembrado
+    como fondo y el cuadrado central de 2x2 como tumor; beta = ln(100).
+    """
+    if lado < 8 or lado % 4 != 0:
+        raise ValueError("el lado debe ser múltiplo de 4 y al menos 8")
+    q, c = lado // 4, lado // 2
+    volumen = np.zeros((1, lado, lado), dtype=np.float32)
+    volumen[0, q : 3 * q, q : 3 * q] = 1.0
+    fondo = np.zeros_like(volumen, dtype=np.bool_)
+    fondo[0, [0, -1], :] = True
+    fondo[0, :, [0, -1]] = True
+    tumor = np.zeros_like(fondo)
+    tumor[0, c - 1 : c + 1, c - 1 : c + 1] = True
+    return construir_caso(volumen, tumor, fondo, beta=float(np.log(100.0)))
