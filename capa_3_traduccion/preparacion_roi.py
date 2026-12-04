@@ -1,4 +1,4 @@
-"""Preparación de una región 2D y sus semillas para construir el sistema."""
+"""Preparación de regiones 2D y 3D y sus semillas para construir el sistema."""
 
 import numpy as np
 from numpy.typing import NDArray
@@ -8,57 +8,13 @@ from contratos.fallos_segmentacion import SelectionCode, SelectionError
 from contratos.imagen import ImageData, ROISelection, SeedLabel, SeedSelection
 from contratos.reconstruccion import NormalizationRecord, PreparedROI, forma_roi
 from contratos.seleccion import Selection
+from contratos.volumen import ROI3DSelection, Seed3DSelection, VolumeData
 
 
-def _semillas_locales(
-    roi: ROISelection,
-    seleccion: SeedSelection,
-) -> tuple[NDArray[np.int64], NDArray[np.uint8]]:
-    """Convierte coordenadas de la imagen en índices dentro del recorte."""
-    pares: list[tuple[int, int]] = []
-
-    for semilla in seleccion.seeds:
-        if not (roi.x_min <= semilla.x < roi.x_max and roi.y_min <= semilla.y < roi.y_max):
-            raise SelectionError(SelectionCode.SEED_OUT_OF_BOUNDS)
-
-        fila = semilla.y - roi.y_min
-        columna = semilla.x - roi.x_min
-        indice = fila * roi.width + columna
-        valor = int(semilla.label == SeedLabel.FOREGROUND)
-        pares.append((indice, valor))
-
-    # SeedSelection ya exige posiciones únicas y al menos una semilla de cada clase.
-    if len(pares) == roi.area:
-        raise SelectionError(SelectionCode.NO_UNKNOWNS)
-
-    # Ordenamos cada índice junto con su etiqueta para preservar su correspondencia.
-    pares.sort()
-    indices = np.array([indice for indice, _ in pares], dtype=np.int64)
-    valores = np.array([valor for _, valor in pares], dtype=np.uint8)
-    return indices, valores
-
-
-def preparar_roi(data: DecodedData, selection: Selection) -> PreparedROI:
-    """Recorta y normaliza una ROI 2D, conservando su origen y sus semillas."""
-    roi, semillas = selection
-    if not isinstance(roi, ROISelection) or not isinstance(semillas, SeedSelection):
-        raise SelectionError(
-            SelectionCode.INVALID_ROI,
-            "Se requiere una selección 2D para preparar esta región.",
-        )
-
-    # El contrato comprueba que el modo coincida y que la ROI quepa en la imagen.
-    try:
-        forma_roi(data.geometry, roi)
-    except ValueError as error:
-        raise SelectionError(SelectionCode.INVALID_ROI, str(error)) from error
-
-    indices, valores = _semillas_locales(roi, semillas)
-
-    # NumPy usa primero filas (y) y después columnas (x).
-    recorte = data.intensities[roi.y_min : roi.y_max, roi.x_min : roi.x_max]
-
-    # Una copia permite normalizar sin modificar las intensidades originales.
+def _normalizar_recorte(
+    recorte: NDArray[np.generic],
+) -> tuple[NDArray[np.float32], NormalizationRecord]:
+    """Normaliza el recorte completo entre 0 y 1 y conserva sus brillos extremos."""
     trabajo = recorte.astype(np.float64, copy=True)
     registro = NormalizationRecord(
         minimum=float(trabajo.min()),
@@ -66,22 +22,94 @@ def preparar_roi(data: DecodedData, selection: Selection) -> PreparedROI:
     )
 
     if registro.constant_intensity:
-        pixeles = np.zeros(recorte.shape, dtype=np.float32)
-    else:
-        trabajo -= registro.minimum
-        trabajo /= registro.maximum - registro.minimum
-        pixeles = trabajo.astype(np.float32)
+        return np.zeros(recorte.shape, dtype=np.float32), registro
 
-    imagen_preparada = ImageData(
-        pixels=pixeles,
-        source_format=data.geometry.source_format,
-        normalization=registro.policy,
-    )
+    trabajo -= registro.minimum
+    trabajo /= registro.maximum - registro.minimum
+    return trabajo.astype(np.float32), registro
+
+
+def _indexar_semillas(
+    marcas: list[tuple[tuple[int, ...], SeedLabel]],
+    forma: tuple[int, ...],
+) -> tuple[NDArray[np.int64], NDArray[np.uint8]]:
+    """Numera las semillas dentro del recorte en orden C y conserva sus etiquetas."""
+    pares: list[tuple[int, int]] = []
+
+    for posicion, etiqueta in marcas:
+        if any(
+            not 0 <= indice < longitud for indice, longitud in zip(posicion, forma, strict=True)
+        ):
+            raise SelectionError(SelectionCode.SEED_OUT_OF_BOUNDS)
+
+        indice_plano = int(np.ravel_multi_index(posicion, forma, order="C"))
+        valor = int(etiqueta == SeedLabel.FOREGROUND)
+        pares.append((indice_plano, valor))
+
+    if len(pares) == int(np.prod(forma)):
+        raise SelectionError(SelectionCode.NO_UNKNOWNS)
+
+    # Se ordenan los pares juntos para mantener cada etiqueta con su posición.
+    pares.sort()
+    indices = np.array([indice for indice, _ in pares], dtype=np.int64)
+    valores = np.array([valor for _, valor in pares], dtype=np.uint8)
+    return indices, valores
+
+
+def preparar_roi(data: DecodedData, selection: Selection) -> PreparedROI:
+    """Recorta las intensidades originales y convierte las semillas a índices locales."""
+    roi, semillas = selection
+
+    try:
+        forma = forma_roi(data.geometry, roi)
+    except ValueError as error:
+        raise SelectionError(SelectionCode.INVALID_ROI, str(error)) from error
+
+    marcas: list[tuple[tuple[int, ...], SeedLabel]]
+    normalizado: ImageData | VolumeData
+
+    if isinstance(roi, ROISelection) and isinstance(semillas, SeedSelection):
+        # La interfaz marca (x, y). La matriz 2D se accede como [fila, columna].
+        marcas = [((s.y - roi.y_min, s.x - roi.x_min), s.label) for s in semillas.seeds]
+        indices, valores = _indexar_semillas(marcas, forma)
+        recorte = data.intensities[roi.y_min : roi.y_max, roi.x_min : roi.x_max]
+        pixeles, registro = _normalizar_recorte(recorte)
+        normalizado = ImageData(
+            pixels=pixeles,
+            source_format=data.geometry.source_format,
+            normalization=registro.policy,
+        )
+
+    elif isinstance(roi, ROI3DSelection) and isinstance(semillas, Seed3DSelection):
+        # Las semillas 3D ya vienen en índices [i, j, k] del volumen de trabajo.
+        marcas = [
+            ((s.i - roi.i_min, s.j - roi.j_min, s.k - roi.k_min), s.label) for s in semillas.seeds
+        ]
+        indices, valores = _indexar_semillas(marcas, forma)
+        recorte = data.intensities[
+            roi.i_min : roi.i_max,
+            roi.j_min : roi.j_max,
+            roi.k_min : roi.k_max,
+        ]
+        voxeles, registro = _normalizar_recorte(recorte)
+        normalizado = VolumeData(
+            voxels=voxeles,
+            source_format=data.geometry.source_format,
+            normalization=registro.policy,
+            geometry=data.geometry,
+            roi_origin=roi.origin,
+        )
+
+    else:
+        raise SelectionError(
+            SelectionCode.INVALID_ROI,
+            "La región y sus semillas deben pertenecer al mismo modo.",
+        )
 
     return PreparedROI(
         geometry=data.geometry,
         roi=roi,
-        normalized=imagen_preparada,
+        normalized=normalizado,
         normalization_record=registro,
         seed_flat_indices=indices,
         seed_values=valores,

@@ -27,6 +27,7 @@ from capa_2_control.api.errores import (
     error_recursos,
     error_validacion_resultados,
 )
+from capa_2_control.api.frontera_http import validar_multipart_completo
 from capa_2_control.casos_uso.evaluacion import EvaluationOperations, evaluar_resultado
 from capa_2_control.casos_uso.previsualizacion import InputMismatchError
 from capa_2_control.recursos import (
@@ -158,6 +159,7 @@ def crear_router_evaluacion(
         if media_type != "multipart/form-data":
             raise RequestContractError(MALFORMED)
         with capacity.ocupar():
+            await validar_multipart_completo(request)
             try:
                 form = await request.form(
                     max_files=2, max_fields=1, max_part_size=limits.max_request_bytes

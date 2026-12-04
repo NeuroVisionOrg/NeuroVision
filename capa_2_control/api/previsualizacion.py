@@ -14,6 +14,7 @@ from capa_2_control.api.errores import (
     error_lectura,
     parsear_preview_http,
 )
+from capa_2_control.api.frontera_http import validar_multipart_completo
 from capa_2_control.api.limites import serializar_preview_acotada
 from capa_2_control.casos_uso.previsualizacion import PreviewOperations, preparar_previsualizacion
 from capa_2_control.recursos import ProcessingCapacity, ResourceLimits, leer_archivo_acotado
@@ -73,6 +74,7 @@ def crear_router_preview(
         if media_type != "multipart/form-data":
             raise RequestContractError(MALFORMED)
         with processing_capacity.ocupar():
+            await validar_multipart_completo(request)
             async with request.form(
                 max_files=1, max_fields=1, max_part_size=limits.max_request_bytes
             ) as form:
