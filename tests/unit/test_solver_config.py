@@ -124,6 +124,7 @@ def test_convergencia_inicial_no_requiere_barridos() -> None:
         initial_residual=0.0,
         final_residual=0.0,
         residual_history=(0.0,),
+        stopping_threshold=1e-10,
     )
     assert resultado.converged
 

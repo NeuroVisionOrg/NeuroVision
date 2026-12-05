@@ -377,3 +377,50 @@ def test_lectura_y_vista_fuera_del_event_loop(limits: ResourceLimits) -> None:
         assert all(worker != loop_thread for worker in translation.worker_ids)
 
     asyncio.run(invoke())
+
+
+@pytest.mark.parametrize("mode", ["2d", "3d"])
+@pytest.mark.parametrize("mutada", [False, True])
+def test_aud02_http_revalida_vista_constante(
+    mode: str, mutada: bool, limits: ResourceLimits
+) -> None:
+    class ConstantPreview(TranslationDouble):
+        def leer_datos(
+            self, content: bytes, mode: InputMode, *, limits: DataReadLimits
+        ) -> DecodedData:
+            data = super().leer_datos(content, mode, limits=limits)
+            return replace(
+                data, intensities=np.full(data.geometry.work_shape, 7.0, dtype=np.float32)
+            )
+
+        def previsualizar(self, data: DecodedData) -> PreviewData:
+            self.calls.append("preview")
+            result = PreviewData(
+                data.geometry,
+                np.zeros(data.geometry.work_shape, dtype=np.uint8),
+                7.0,
+                7.0,
+                data.source_digest,
+                "fixture-v1",
+            )
+            if mutada:
+                result.uint8_view.flat[-1] = 255
+            return result
+
+    translation = ConstantPreview()
+    with TestClient(
+        create_app(limits, translation=translation), raise_server_exceptions=False
+    ) as client:
+        response = _post(client, request=_request(mode))
+    assert translation.calls == ["leer", "preview"]
+    assert response.headers["cache-control"] == "no-store"
+    if mutada:
+        assert response.status_code == 500
+        assert response.json()["error"]["code"] == "INTERNAL_ERROR"
+        assert "view" not in response.json()
+        assert "intensidad constante" not in response.text
+    else:
+        assert response.status_code == 200
+        body = response.json()
+        assert body["display_min"] == body["display_max"] == 7.0
+        assert not any(base64.b64decode(body["view"]["data"]))
