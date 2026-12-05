@@ -10,23 +10,15 @@ from contratos.reconstruccion import NormalizationRecord, PreparedROI, forma_roi
 from contratos.seleccion import Selection
 from contratos.volumen import ROI3DSelection, Seed3DSelection, VolumeData
 
+from .normalizacion import normalizar_minmax
+
 
 def _normalizar_recorte(
     recorte: NDArray[np.generic],
 ) -> tuple[NDArray[np.float32], NormalizationRecord]:
     """Normaliza el recorte completo entre 0 y 1 y conserva sus brillos extremos."""
-    trabajo = recorte.astype(np.float64, copy=True)
-    registro = NormalizationRecord(
-        minimum=float(trabajo.min()),
-        maximum=float(trabajo.max()),
-    )
-
-    if registro.constant_intensity:
-        return np.zeros(recorte.shape, dtype=np.float32), registro
-
-    trabajo -= registro.minimum
-    trabajo /= registro.maximum - registro.minimum
-    return trabajo.astype(np.float32), registro
+    trabajo, minimo, maximo = normalizar_minmax(recorte)
+    return trabajo.astype(np.float32), NormalizationRecord(minimum=minimo, maximum=maximo)
 
 
 def _indexar_semillas(

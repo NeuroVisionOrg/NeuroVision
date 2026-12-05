@@ -14,6 +14,7 @@ from contratos.admision import DataReadCode, DataReadError, DataReadLimits
 from contratos.datos import DecodedData
 
 from .contenido_nifti import abrir_contenido_nifti
+from .escala_nifti import aplicar_escala
 from .geometria_nifti import obtener_geometria_nifti
 
 
@@ -35,9 +36,11 @@ def _leer_intensidades(
     if cantidad_voxeles * bytes_por_valor > limites.max_decompressed_bytes:
         raise DataReadError(DataReadCode.DECOMPRESSED_LIMIT)
 
-    # NiBabel lee desde vox_offset y aplica la pendiente y el desplazamiento.
-    valores = cabecera.data_from_fileobj(flujo)  # type: ignore[no-untyped-call]
-    return np.asarray(valores)
+    # Leemos sin escalado para comprobar si la transformación conserva precisión.
+    crudos = np.asarray(cabecera.raw_data_from_fileobj(flujo))  # type: ignore[no-untyped-call]
+    if requiere_escala:
+        return aplicar_escala(crudos, float(pendiente), float(desplazamiento))
+    return crudos
 
 
 def leer_nifti_3d(
