@@ -11,7 +11,7 @@ from capa_2_control.api.dto_entrada import (
     RequestDTO,
     SolverParameters,
 )
-from contratos.resultados import SolverResult, SolverStatus
+from contratos.resultados import SolverResult, SolverStatus, validar_coherencia_parada
 from contratos.solver import SolverMethod
 
 type NonNegativeInt = Annotated[int, Field(ge=0, strict=True)]
@@ -55,6 +55,13 @@ class SolverDiagnosticDTO(RequestDTO):
         if self.iterations != self.sweeps or self.iterations > self.max_iterations:
             raise ValueError("recuento de barridos incoherente")
         self._validar_historial()
+        validar_coherencia_parada(
+            self.residual_history,
+            initialization=self.initialization,
+            rtol=self.rtol,
+            atol=self.atol,
+            stopping_threshold=self.stopping_threshold,
+        )
         self._validar_estado()
         return self
 
