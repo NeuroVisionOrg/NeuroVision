@@ -11,6 +11,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 from scipy.sparse import coo_array, csr_array
+from scipy.sparse.linalg import ArpackNoConvergence, eigsh
 
 from contratos.sistema import LinearSystem
 
@@ -139,3 +140,66 @@ def caso_tumor_esferico(
     fondo[:, [0, -1], :] = True
     fondo[:, :, [0, -1]] = True
     return construir_caso(volumen, tumor, fondo, beta=beta)
+
+
+def sistema_fx01() -> LinearSystem:
+    """FX-01 (2D): A=[[2,-1],[-1,2]], b=[0,1]; solución exacta [1/3, 2/3]."""
+    return LinearSystem(A=csr_array(np.array([[2.0, -1.0], [-1.0, 2.0]])), b=np.array([0.0, 1.0]))
+
+
+def sistema_fx02() -> LinearSystem:
+    """FX-02 (3D): volumen (4,2,2) con ocho incógnitas en los planos i=1 e i=2.
+
+    Construido directamente como CSR según el plan de pruebas: diagonal 13/4, -1 entre
+    vecinos del mismo plano y -1/4 con el índice correspondiente del otro plano;
+    b=[0,0,0,0,1,1,1,1]. Solución exacta: 1/6 en el plano i=1 y 5/6 en el plano i=2.
+    """
+    a = np.diag(np.full(8, 13 / 4))
+    for plano in (0, 4):
+        for p, q in ((0, 1), (0, 2), (1, 3), (2, 3)):
+            a[plano + p, plano + q] = a[plano + q, plano + p] = -1.0
+    for p in range(4):
+        a[p, p + 4] = a[p + 4, p] = -0.25
+    return LinearSystem(A=csr_array(a), b=np.array([0.0] * 4 + [1.0] * 4))
+
+
+def valores_propios_extremos(sistema: LinearSystem) -> tuple[float, float]:
+    """Menor y mayor valor propio de A (densos si el sistema es pequeño, ARPACK si no)."""
+    if sistema.n <= 2000:
+        valores = np.linalg.eigvalsh(sistema.A.toarray())
+        return float(valores[0]), float(valores[-1])
+    mayor = eigsh(sistema.A, k=1, which="LA", return_eigenvectors=False)[0]
+    menor = eigsh(sistema.A.tocsc(), k=1, sigma=0, which="LM", return_eigenvectors=False)[0]
+    return float(menor), float(mayor)
+
+
+def es_spd_en_la_practica(sistema: LinearSystem, tolerancia: float = 1e-10) -> bool:
+    """A es simétrica y su menor valor propio no se confunde con el redondeo.
+
+    Se exige lambda_min > tolerancia * lambda_max. Una A definida positiva en teoría pero
+    con lambda_min del tamaño del redondeo (unos 1e-16 * lambda_max) es singular en la
+    práctica: SOR no puede distinguir su solución de muchas otras.
+    """
+    if abs(sistema.A - sistema.A.T).max() != 0:
+        return False
+    try:
+        menor, mayor = valores_propios_extremos(sistema)
+    except (ArpackNoConvergence, RuntimeError):
+        return False
+    return menor > tolerancia * mayor
+
+
+def esfera_binaria(lado: int) -> tuple[NDArray[np.float32], NDArray[np.bool_]]:
+    """Contraste extremo: esfera de intensidad 1 sobre fondo 0, sin ruido."""
+    z, y, x = np.indices((lado, lado, lado))
+    centro = (lado - 1) / 2
+    distancia = np.sqrt((z - centro) ** 2 + (y - centro) ** 2 + (x - centro) ** 2)
+    return np.where(distancia <= lado / 4, 1.0, 0.0).astype(np.float32), distancia <= lado / 8
+
+
+def borde_del_cubo(lado: int) -> NDArray[np.bool_]:
+    borde = np.zeros((lado, lado, lado), dtype=np.bool_)
+    borde[[0, -1], :, :] = True
+    borde[:, [0, -1], :] = True
+    borde[:, :, [0, -1]] = True
+    return borde
