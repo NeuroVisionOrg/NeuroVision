@@ -127,6 +127,8 @@ Campos: method=`sor`; status `CONVERGED` | `MAX_ITERATIONS` | `NUMERICAL_FAILURE
 - `MAX_ITERATIONS`: iterations=max_iterations, final>tau, solution=None para esta política de producto; historial completo. Convergencia en el último barrido se clasifica como CONVERGED.
 - `NUMERICAL_FAILURE`: evidencia finita disponible, failure_code y solution=None; no presentar aproximación inválida como máscara. Si el residuo inicial no se puede evaluar, explicitarlo. No inventar historial ni tiempos. `omega_used` y configuración siempre corresponden a la ejecución real.
 
+**Coherencia de parada del diagnóstico (AUD02).** Un umbral registrado nunca es inferior a `atol`; si `rtol=0`, coincide con `atol`. Para inicialización `zero` con residuo inicial disponible, `r0=||b||₂`: Métodos usa la misma norma numérica para `b` y para el residuo inicial, por lo que `tau=max(atol,rtol*r0)` con los mismos valores float64. Con inicialización `provided` o historial vacío no se deduce la norma de `b` del historial. No se registran barridos posteriores al primer residuo `<=tau`; un fallo no puede ocurrir en un barrido iniciado después de satisfacer el criterio. No se exige monotonía. Los contratos de dominio y HTTP verifican esta coherencia a partir de los campos declarados; no recalculan la norma ni autentican una ejecución reenviada.
+
 ### 4.4. API pública de la capa
 
 Firma lógica (no implementación): `resolver_sor(system: LinearSystem, config: SolverConfig) -> SolverResult`. No añadir parámetros mode, imagen, beta, threshold, seeds, HTTP o servicios gráficos. La misma función resuelve los casos 2D y 3D y los sistemas sintéticos independientes. Los tipos compartidos se importan desde `contratos/`; no importar Traducción ni Servicios.
