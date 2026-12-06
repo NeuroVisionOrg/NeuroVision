@@ -149,6 +149,16 @@ def _reconstruir(
         reconstruction = translation.reconstruir(prepared.build.context, result)
     except ReconstructionError:
         return None
+    return _revalidar_reconstruccion(prepared, result, reconstruction, probability_atol)
+
+
+def _revalidar_reconstruccion(
+    prepared: EjecucionPreparada,
+    result: SolverResult,
+    reconstruction: SegmentationResult | VolumeSegmentationResult,
+    probability_atol: float,
+) -> SegmentationResult | VolumeSegmentationResult | None:
+    """Comprueba estructura y correspondencia con el contexto aceptado."""
     valid_type = (
         isinstance(reconstruction, SegmentationResult)
         if prepared.solicitud.mode == InputMode.TWO_D
@@ -166,6 +176,19 @@ def _reconstruir(
         # Fallo interno de reconstruccion: conservar diagnostico, nunca la mascara.
         return None
     return reconstruction
+
+
+type _ContenidoArreglo = tuple[tuple[int, ...], str, bytes]
+
+
+def _contenido_reconstruccion(
+    reconstruction: VolumeSegmentationResult,
+) -> tuple[_ContenidoArreglo, ...]:
+    """Captura forma, dtype y contenido exacto en orden C."""
+    return tuple(
+        (array.shape, array.dtype.str, array.tobytes(order="C"))
+        for array in (reconstruction.probability_map, reconstruction.mask)
+    )
 
 
 def _malla(
@@ -214,8 +237,30 @@ def ejecutar_segmentacion(
     prepared = preparar_ejecucion(content, solicitud, limits, operaciones.translation)
     result = _resolver(prepared, operaciones.numerical)
     reconstruction = _reconstruir(prepared, result, operaciones.translation, probability_atol)
+    contenido = (
+        _contenido_reconstruccion(reconstruction)
+        if isinstance(reconstruction, VolumeSegmentationResult)
+        else None
+    )
     mesh = _malla(reconstruction, operaciones.services)
+    if (
+        isinstance(reconstruction, VolumeSegmentationResult)
+        and _contenido_reconstruccion(reconstruction) != contenido
+    ):
+        reconstruction = None
+        mesh = None
+
     graph_status, graph = _grafica(result, operaciones.services)
+    if isinstance(reconstruction, VolumeSegmentationResult):
+        if _contenido_reconstruccion(reconstruction) != contenido:
+            reconstruction = None
+        else:
+            reconstruction = _revalidar_reconstruccion(
+                prepared, result, reconstruction, probability_atol
+            )
+        if reconstruction is None:
+            # Una reconstruccion alterada invalida tambien su superficie.
+            mesh = None
     return ResultadoEjecucion(
         run_id=uuid4(),
         solicitud=solicitud,
