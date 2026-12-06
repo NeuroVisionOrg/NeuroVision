@@ -149,6 +149,16 @@ def _reconstruir(
         reconstruction = translation.reconstruir(prepared.build.context, result)
     except ReconstructionError:
         return None
+    return _revalidar_reconstruccion(prepared, result, reconstruction, probability_atol)
+
+
+def _revalidar_reconstruccion(
+    prepared: EjecucionPreparada,
+    result: SolverResult,
+    reconstruction: SegmentationResult | VolumeSegmentationResult,
+    probability_atol: float,
+) -> SegmentationResult | VolumeSegmentationResult | None:
+    """Comprueba estructura y correspondencia con el contexto aceptado."""
     valid_type = (
         isinstance(reconstruction, SegmentationResult)
         if prepared.solicitud.mode == InputMode.TWO_D
@@ -216,6 +226,13 @@ def ejecutar_segmentacion(
     reconstruction = _reconstruir(prepared, result, operaciones.translation, probability_atol)
     mesh = _malla(reconstruction, operaciones.services)
     graph_status, graph = _grafica(result, operaciones.services)
+    if isinstance(reconstruction, VolumeSegmentationResult):
+        reconstruction = _revalidar_reconstruccion(
+            prepared, result, reconstruction, probability_atol
+        )
+        if reconstruction is None:
+            # Una reconstruccion alterada invalida tambien su superficie.
+            mesh = None
     return ResultadoEjecucion(
         run_id=uuid4(),
         solicitud=solicitud,

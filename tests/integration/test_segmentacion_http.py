@@ -28,12 +28,15 @@ from capa_2_control.recursos import ResourceLimits
 from contratos.admision import DataReadCode, DataReadError
 from contratos.datos import DecodedData
 from contratos.fallos_segmentacion import (
+    MeshError,
     SelectionCode,
     SelectionError,
     SystemBuildCode,
     SystemBuildError,
 )
 from contratos.resultados import SolverResult, SolverStatus
+from contratos.segmentacion import VolumeSegmentationResult
+from contratos.servicios import ExportResult, MeshResult
 from contratos.sistema import LinearSystem
 from contratos.solver import InvalidSolverConfigError, SolverConfig
 from tests.unit.test_ejecucion_segmentacion import NumericalDouble, ServiceDouble, TranslationDouble
@@ -573,3 +576,90 @@ def test_fallo_interno_de_serializacion_no_es_error_de_entrada(
     with TestClient(create_app(limits, segmentation=_config([]))) as client:
         response = _post(client, _request())
     _error(response, 500, "INTERNAL_ERROR")
+
+
+class _MutatingService(ServiceDouble):
+    """Inyecta incumplimientos del contrato de no mutacion."""
+
+    def __init__(self, calls: list[str], fault: str, stage: str) -> None:
+        super().__init__(calls)
+        self.fault = fault
+        self.stage = stage
+        self.reconstruction: VolumeSegmentationResult | None = None
+
+    def _alterar(self, result: VolumeSegmentationResult) -> None:
+        if self.fault == "mask_only":
+            result.mask.flat[0] = True
+        elif self.fault == "seed":
+            result.probability_map.flat[0] = 1.0
+            result.mask.flat[0] = True
+        else:
+            assert self.fault == "unknown"
+            result.probability_map.flat[1] = 0.8
+            result.mask.flat[1] = True
+
+    def generar_malla(self, result: VolumeSegmentationResult) -> MeshResult:
+        mesh = super().generar_malla(result)
+        self.reconstruction = result
+        if self.stage != "graph":
+            self._alterar(result)
+        if self.stage == "mesh_error":
+            raise MeshError("fixture")
+        return mesh
+
+    def generar_grafica(self, result: SolverResult) -> ExportResult | None:
+        graph = super().generar_grafica(result)
+        if self.stage == "graph":
+            assert self.reconstruction is not None
+            self._alterar(self.reconstruction)
+        return graph
+
+
+@pytest.mark.parametrize(
+    ("fault", "stage"),
+    [
+        ("mask_only", "mesh"),
+        ("seed", "mesh"),
+        ("unknown", "mesh"),
+        ("seed", "mesh_error"),
+        ("unknown", "graph"),
+    ],
+)
+def test_mutacion_posterior_invalida_reconstruccion(
+    fault: str, stage: str, limits: ResourceLimits
+) -> None:
+    calls: list[str] = []
+    original = _config(calls)
+    config = replace(
+        original,
+        operaciones=replace(
+            original.operaciones,
+            services=_MutatingService(calls, fault, stage),
+        ),
+    )
+    request = _request("3d")
+
+    with TestClient(create_app(limits, segmentation=config)) as client:
+        response = _post(client, request)
+
+    assert response.status_code == 200, response.text
+    assert response.headers["cache-control"] == "no-store"
+
+    data = response.json()
+
+    assert data["request_id"] == request["request_id"]
+    assert data["solver"]["status"] == "CONVERGED"
+    assert data["solver"]["final_residual"] == 0.0
+    assert data["reconstruction"]["status"] == "FAILED"
+    assert data["reconstruction"]["mask"] is None
+    assert data["reconstruction"]["boundary_mask"] is None
+    assert data["reconstruction"]["touches_boundary"] is None
+
+    assert data["mesh"]["status"] == "NOT_RUN"
+    assert data["mesh"]["vertices"] is None
+    assert data["mesh"]["faces"] is None
+    assert data["graph"]["status"] == "OK"
+
+    assert [error["code"] for error in data["errors"]] == ["RECONSTRUCTION_FAILED"]
+    assert "fixture-private" not in response.text
+    assert calls[-2:] == ["malla", "grafica"]
