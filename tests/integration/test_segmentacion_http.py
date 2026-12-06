@@ -34,6 +34,7 @@ from contratos.fallos_segmentacion import (
     SystemBuildCode,
     SystemBuildError,
 )
+from contratos.reconstruccion import ReconstructionContext
 from contratos.resultados import SolverResult, SolverStatus
 from contratos.segmentacion import VolumeSegmentationResult
 from contratos.servicios import ExportResult, MeshResult
@@ -593,6 +594,11 @@ class _MutatingService(ServiceDouble):
         elif self.fault == "seed":
             result.probability_map.flat[0] = 1.0
             result.mask.flat[0] = True
+        elif self.fault == "near_threshold":
+            result.probability_map.flat[1] = 0.4000004
+            result.mask.flat[1] = True
+        elif self.fault == "within_tolerance":
+            result.probability_map.flat[1] = 0.40000015
         else:
             assert self.fault == "unknown"
             result.probability_map.flat[1] = 0.8
@@ -612,6 +618,10 @@ class _MutatingService(ServiceDouble):
         if self.stage == "graph":
             assert self.reconstruction is not None
             self._alterar(self.reconstruction)
+        elif self.stage == "restore":
+            assert self.reconstruction is not None
+            self.reconstruction.probability_map.flat[1] = 0.4000001
+            self.reconstruction.mask.flat[1] = False
         return graph
 
 
@@ -663,3 +673,84 @@ def test_mutacion_posterior_invalida_reconstruccion(
     assert [error["code"] for error in data["errors"]] == ["RECONSTRUCTION_FAILED"]
     assert "fixture-private" not in response.text
     assert calls[-2:] == ["malla", "grafica"]
+
+
+class _RoundedTranslation(TranslationDouble):
+    """Introduce una diferencia inicial admitida por la tolerancia."""
+
+    def reconstruir(
+        self, context: ReconstructionContext, result: SolverResult
+    ) -> VolumeSegmentationResult:
+        reconstruction = super().reconstruir(context, result)
+        assert isinstance(reconstruction, VolumeSegmentationResult)
+        reconstruction.probability_map.flat[1] = 0.4000001
+        return reconstruction
+
+
+@pytest.mark.parametrize(
+    ("fault", "stage", "mesh_status"),
+    [
+        ("near_threshold", "mesh", "NOT_RUN"),
+        ("near_threshold", "graph", "NOT_RUN"),
+        ("within_tolerance", "mesh", "NOT_RUN"),
+        ("near_threshold", "restore", "NOT_RUN"),
+        ("none", "mesh", "PARTIAL"),
+        ("none", "mesh_error", "FAILED"),
+    ],
+)
+def test_tolerancia_positiva_preserva_reconstruccion(
+    fault: str, stage: str, mesh_status: str, limits: ResourceLimits
+) -> None:
+    calls: list[str] = []
+    original = _config(calls)
+
+    if fault == "none":
+        services = ServiceDouble(
+            calls,
+            mesh_fault="exception" if stage == "mesh_error" else "",
+        )
+    else:
+        services = _MutatingService(calls, fault, stage)
+
+    config = replace(
+        original,
+        probability_atol=1e-6,
+        operaciones=replace(
+            original.operaciones,
+            translation=_RoundedTranslation(calls),
+            services=services,
+        ),
+    )
+
+    request = _request("3d")
+    request["model"] = {"beta": 2.0, "threshold": 0.4000002}
+
+    with TestClient(create_app(limits, segmentation=config)) as client:
+        response = _post(client, request)
+
+    assert response.status_code == 200, response.text
+    assert response.headers["cache-control"] == "no-store"
+
+    data = response.json()
+    reconstruction = data["reconstruction"]
+
+    assert data["solver"]["status"] == "CONVERGED"
+    assert data["solver"]["final_residual"] == 0.0
+    assert data["request_id"] == request["request_id"]
+    assert data["graph"]["status"] == "OK"
+
+    if mesh_status == "NOT_RUN":
+        assert reconstruction["status"] == "FAILED"
+        assert reconstruction["mask"] is None
+        assert reconstruction["boundary_mask"] is None
+        assert reconstruction["touches_boundary"] is None
+        assert data["mesh"]["vertices"] is None
+        assert data["mesh"]["faces"] is None
+        assert [error["code"] for error in data["errors"]] == ["RECONSTRUCTION_FAILED"]
+    else:
+        assert reconstruction["status"] == "OK"
+        assert b64decode(reconstruction["mask"]["data"]) == bytes([0, 0, 0, 0, 0, 0, 0, 1])
+
+    assert data["mesh"]["status"] == mesh_status
+    assert calls[-2:] == ["malla", "grafica"]
+    assert "fixture-private" not in response.text
