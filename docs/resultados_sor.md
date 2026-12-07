@@ -26,9 +26,36 @@ El número de barridos no depende del equipo; los tiempos sí.
    solapan, así que la diferencia de tiempo entre ellos no es concluyente.
 5. Omega 1.9 necesitó unas dos veces más barridos que 1.8 en todos los casos. El mayor
    omega no es el mejor.
-6. El mejor omega crece con el tamaño del sistema. Propuesta provisional: omega 1.8 para
-   volúmenes 3D del tamaño del piloto y entre 1.2 y 1.5 para sistemas pequeños. No es un
-   valor de producción: debe confirmarse con los sistemas reales que construya Traducción.
+6. En estos cuatro casos, el omega con menos barridos fue 1.2 en los sistemas pequeños y
+   1.8 en la esfera de 24x24x24. Son solo cuatro sistemas sintéticos, así que no se
+   generaliza una relación entre el tamaño y el mejor omega. Propuesta provisional: omega
+   1.8 para volúmenes 3D del tamaño del piloto. No es un valor de producción: debe
+   confirmarse con los sistemas reales que construya Traducción.
+
+## Límites aritméticos conocidos
+
+SOR trabaja en float64, cuyo mayor valor finito es cerca de 1.8e308 y cuyo menor valor
+positivo es cerca de 4.9e-324. Se evitaron los desbordamientos que no son necesarios:
+
+1. La norma del residuo y la de b se calculan escaladas por el mayor valor absoluto, así
+   que sus cuadrados no desbordan ni se pierden como cero.
+2. El umbral de parada se calcula escalado cuando ||b|| desborda pero rtol * ||b|| cabe en
+   float64 (MT-AUD-06).
+3. En cada actualización se divide entre a_ii antes de multiplicar por omega (MT-AUD-05).
+
+Quedan límites que no se pueden quitar sin cambiar la aritmética:
+
+1. Si el residuo verdadero es mayor que 1.8e308, no se puede registrar como número finito.
+   Con x0 = 0 y ||b|| > 1.8e308 la ejecución termina en NUMERICAL_FAILURE con código
+   NONFINITE_INITIAL_RESIDUAL. No se declara convergencia ni se inventa un residuo.
+2. Si la suma de a_ij * x_j de una fila, o el producto A x del residuo, desborda aunque el
+   resultado final cupiera, la ejecución termina en NUMERICAL_FAILURE (NONFINITE_ITERATE o
+   NONFINITE_RESIDUAL).
+3. Si rtol * ||b|| es menor que el menor positivo de float64 y atol = 0, el umbral efectivo
+   es 0 y la configuración se rechaza antes de iterar.
+
+Los sistemas de Random Walker normalizados tienen pesos entre 0 y 1 y probabilidades entre 0
+y 1, así que estos límites quedan muy lejos de los casos reales del proyecto.
 
 ## Resultados medidos
 
