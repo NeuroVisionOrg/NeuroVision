@@ -17,6 +17,30 @@ class SolverStatus(StrEnum):
     NUMERICAL_FAILURE = "NUMERICAL_FAILURE"
 
 
+def validar_coherencia_parada(
+    residual_history: tuple[float, ...],
+    *,
+    initialization: str,
+    rtol: float,
+    atol: float,
+    stopping_threshold: float,
+) -> None:
+    """Comprueba datos de parada ya validados, sin acceder a A, b ni x.
+
+    Con inicializacion cero, r0 = ||b||. Si se proporciono x0 o fallo la
+    evaluacion inicial, r0 no permite deducir ||b||. No se exige monotonia.
+    La norma y el umbral efectivo se calculan en Metodos Numericos.
+    """
+    if stopping_threshold < atol or (rtol == 0 and stopping_threshold != atol):
+        raise ValueError("umbral efectivo incompatible con tolerancias")
+    if initialization == "zero" and residual_history:
+        expected = max(atol, rtol * residual_history[0])
+        if stopping_threshold != expected:
+            raise ValueError("umbral efectivo incompatible con el residuo inicial")
+    if any(residual <= stopping_threshold for residual in residual_history[:-1]):
+        raise ValueError("no se debe registrar otro barrido tras converger")
+
+
 @dataclass(frozen=True, slots=True, eq=False)
 class SolverResult:
     """Diagnóstico de una ejecución aceptada, incluso cuando no converge.
@@ -47,6 +71,13 @@ class SolverResult:
         self._validar_configuracion()
         self._validar_recuento()
         self._validar_residuos()
+        validar_coherencia_parada(
+            self.residual_history,
+            initialization=self.initialization,
+            rtol=self.rtol,
+            atol=self.atol,
+            stopping_threshold=self.stopping_threshold,
+        )
         self._validar_estado()
         self._validar_solucion()
 

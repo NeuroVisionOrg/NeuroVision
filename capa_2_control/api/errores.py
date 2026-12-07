@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from http import HTTPStatus
+from json import loads
 from typing import Literal
 from uuid import UUID
 
@@ -18,7 +19,7 @@ from capa_2_control.api.dto_entrada import (
     SegmentRequest3D,
     parsear_segment_request,
 )
-from capa_2_control.api.limites import parsear_preview_acotada, validar_presupuesto_segmentacion
+from capa_2_control.api.limites import validar_presupuesto_segmentacion
 from capa_2_control.recursos import ResourceCode, ResourceLimitError, ResourceLimits
 from contratos.admision import DataReadCode, DataReadError
 from contratos.fallos_segmentacion import SelectionCode, SelectionError
@@ -204,9 +205,37 @@ def error_validacion_resultados(error: ValidationError) -> PublicError:
     return MALFORMED
 
 
-def parsear_preview_http(content: bytes, limits: ResourceLimits) -> PreviewRequest:
+def _rechazar_claves_duplicadas(
+    pairs: list[tuple[str, object]],
+) -> None:
+    seen: set[str] = set()
+    for key, _ in pairs:
+        if key in seen:
+            raise ValueError("Clave JSON duplicada")
+        seen.add(key)
+
+
+def validar_json_http(content: bytes, limits: ResourceLimits) -> None:
+    """Acota y rechaza JSON ambiguo antes de validar el DTO."""
+    limits.validar_json(len(content))
     try:
-        return parsear_preview_acotada(content, limits)
+        # No convertir valores numericos ni reutilizar el resultado.
+        # Pydantic conserva la validacion semantica y de tipos.
+        loads(
+            content,
+            object_pairs_hook=_rechazar_claves_duplicadas,
+            parse_int=str,
+            parse_float=str,
+            parse_constant=str,
+        )
+    except (ValueError, RecursionError):
+        raise RequestContractError(MALFORMED) from None
+
+
+def parsear_preview_http(content: bytes, limits: ResourceLimits) -> PreviewRequest:
+    validar_json_http(content, limits)
+    try:
+        return PreviewRequest.model_validate_json(content, strict=True)
     except ValidationError as error:
         raise RequestContractError(error_validacion(error)) from None
 
@@ -214,7 +243,7 @@ def parsear_preview_http(content: bytes, limits: ResourceLimits) -> PreviewReque
 def parsear_segmentacion_http(
     content: bytes, limits: ResourceLimits
 ) -> SegmentRequest2D | SegmentRequest3D:
-    limits.validar_json(len(content))
+    validar_json_http(content, limits)
     try:
         dto = parsear_segment_request(content)
     except ValidationError as error:
