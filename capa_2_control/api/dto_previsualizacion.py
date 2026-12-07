@@ -1,5 +1,6 @@
 """Respuesta de previsualizacion HTTP v2, a partir de datos de Traduccion."""
 
+from dataclasses import replace
 from typing import Annotated, Literal, Self
 
 import numpy as np
@@ -137,6 +138,8 @@ def a_dto_geometria(geometry: InputGeometry) -> ImageGeometry2D | ImageGeometry3
 
 def a_dto_preview(preview: PreviewData, *, max_view_bytes: int) -> PreviewDTO:
     """Adapta la vista ya preparada; no decodifica ni normaliza el original."""
+    # frozen no inmoviliza los ndarray; revalidar sin normalizar ni copiar.
+    preview = replace(preview)
     return PreviewDTO(
         contract_version="2",
         input_id=preview.input_id,
