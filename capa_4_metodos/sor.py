@@ -47,7 +47,7 @@ class FilasCSR:
     def barrido(self, x: list[float], omega: float) -> bool:
         """Aplica un barrido de SOR sobre ``x``, en sitio y en orden creciente de filas.
 
-        x_i <- (1 - w) x_i + w / a_ii * (b_i - suma de a_ij x_j con j distinto de i)
+        x_i <- (1 - w) x_i + w * ((b_i - suma de a_ij x_j con j distinto de i) / a_ii)
 
         Devuelve ``False`` en cuanto una actualización no es finita; el barrido se detiene
         ahí y no se cuenta como evaluado.
@@ -58,7 +58,10 @@ class FilasCSR:
                 j = self.columnas[k]
                 if j != i:
                     suma += self.valores[k] * x[j]
-            nuevo = (1 - omega) * x[i] + omega * (self.b[i] - suma) / self.diagonal[i]
+            # Primero se divide entre a_ii y después se multiplica por omega: así el valor
+            # intermedio no desborda cuando b_i - suma y a_ii son ambos enormes (MT-AUD-05).
+            gauss_seidel = (self.b[i] - suma) / self.diagonal[i]
+            nuevo = (1 - omega) * x[i] + omega * gauss_seidel
             if not isfinite(nuevo):
                 return False
             x[i] = nuevo

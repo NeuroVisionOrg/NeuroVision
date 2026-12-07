@@ -333,6 +333,20 @@ def test_mt06_fallo_del_residuo_despues_de_un_barrido_con_un_doble(monkeypatch) 
     assert resultado.failed_at_sweep == 2
 
 
+def test_mt_aud05_sin_desbordamiento_intermedio_en_la_actualizacion() -> None:
+    # Auditoría R2 del PR #15: A = [1e308], b = [1.2e308], x0 = [1], omega = 1.8.
+    # Multiplicar omega * (b - suma) antes de dividir daba 2.16e308, que desborda, aunque
+    # la actualización real es -0.8 * 1 + 1.8 * 1.2 = 1.36. La solución exacta es 1.2.
+    sistema = LinearSystem(A=csr_array(np.array([[1e308]])), b=np.array([1.2e308]))
+    x0 = np.array([1.0])
+    np.testing.assert_allclose(aplicar_barrido(sistema, x0, 1.8), [1.36], rtol=1e-15, atol=0)
+    resultado = resolver_sor(sistema, configuracion(omega=1.8, x0=x0))
+    assert resultado.status == SolverStatus.CONVERGED
+    assert resultado.failure_code is None
+    assert resultado.solution is not None
+    np.testing.assert_allclose(resultado.solution, [1.2], rtol=1e-5, atol=0)
+
+
 # MT-07: no mutación, evidencia y coherencia
 
 
