@@ -219,3 +219,20 @@ duro ni cancelación efectiva del solver; un timeout del navegador no lo cancela
 IN-01/02/03. PL05.2c.3 aporta configuración y evidencia parcial de compatibilidad;
 no cierra estas verificaciones experimentales ni la composición PL05.2c.2.
 La decisión operativa definitiva requiere mediciones y revisión del equipo.
+
+## Actualización de composición — 8 de diciembre de 2026
+
+La rama `feat/control-composicion-piloto` conecta `main.py` con las API
+públicas reales de Traducción, Métodos Numéricos y Servicios.
+
+- Se conserva el perfil sintético y la fábrica inyectable.
+- Se activan health, previsualización, segmentación y exportación.
+- Se mantiene deshabilitada la evaluación de referencias.
+- `probability_atol`: 0.0.
+- `mesh_atol_mm` y `geometry_atol_mm`: 1e-5 mm.
+- No se modifican el modelo matemático ni el criterio de SOR.
+- No se amplían los presupuestos existentes.
+
+Esta actualización sustituye la descripción histórica del punto de
+entrada que solo publicaba health. Los límites continúan siendo
+provisionales y no acreditan rendimiento ni admisión de datos médicos.
