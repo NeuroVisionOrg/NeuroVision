@@ -146,3 +146,24 @@ La rama local de alineación se creó correctamente desde `3f9d65c`, según la s
 - No modificar el modelo matematico ni las tolerancias solicitadas a SOR.
 - Valores provisionales sujetos a pruebas y revision del PR.
 - No autorizar todavia cargas medicas reales ni despliegue publico.
+
+## Propuestas posteriores a A1-A6 (8 de diciembre de 2026)
+
+Estado: propuestas tecnicas pendientes de ratificacion del lider/equipo.
+
+- SV-AUD-01: conservar la columna seeds completa en la primera fila
+  del CSV y no repetirla en las siguientes. Documentar que las celdas
+  vacias posteriores heredan la seleccion de la primera fila.
+- Mantener las demas columnas, historial completo, proteccion CSV,
+  validacion de snapshots y rechazo por presupuesto.
+- La correccion corresponde a Servicios; Control acuerda la semantica
+  y verifica la integracion. No modificar C-05 sin acuerdo explicito.
+- Validar FX-05-16 y un snapshot sintetico coherente con 2048 semillas
+  y 2001 entradas de historial.
+- Proponer omega 1.9 como candidato de ensayos y 1.8 como alternativa.
+  No establecer un nuevo valor predeterminado universal.
+- No ampliar los presupuestos ni cambiar el modelo matematico.
+- Mantener pendientes la preparacion de referencias, la aceptacion
+  del navegador y la puerta de datos reales.
+
+Fundamento: [registro de evidencias](../Anexo_registro_evidencias.md).
