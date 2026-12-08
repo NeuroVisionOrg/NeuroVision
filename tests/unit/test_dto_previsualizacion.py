@@ -290,3 +290,26 @@ def test_preview_rechaza_rango_no_finito(value: float) -> None:
     payload["display_min"] = value
     with pytest.raises(ValidationError):
         PreviewDTO.model_validate_json(json.dumps(payload))
+
+
+@pytest.mark.parametrize("preview", [_preview_2d(), _preview_3d()])
+@pytest.mark.parametrize("mutada", [False, True])
+def test_aud02_revalida_vista_constante(preview: PreviewData, mutada: bool) -> None:
+    constant = replace(
+        preview,
+        uint8_view=np.zeros_like(preview.uint8_view),
+        display_min=7.0,
+        display_max=7.0,
+    )
+    if mutada:
+        constant.uint8_view.flat[-1] = 255
+        with pytest.raises(ValueError, match="intensidad constante"):
+            a_dto_preview(constant, max_view_bytes=constant.uint8_view.nbytes)
+        assert constant.uint8_view.flat[-1] == 255
+    else:
+        dto = a_dto_preview(constant, max_view_bytes=constant.uint8_view.nbytes)
+        np.testing.assert_array_equal(
+            decodificar_arreglo(dto.view, max_bytes=constant.uint8_view.nbytes),
+            constant.uint8_view,
+        )
+        assert not np.any(constant.uint8_view)

@@ -22,7 +22,9 @@ from capa_2_control.api.errores import (
     error_lectura,
     error_recursos,
     error_validacion_resultados,
+    validar_json_http,
 )
+from capa_2_control.api.frontera_http import validar_multipart_completo
 from capa_2_control.casos_uso.exportacion import (
     NumericExportOperations,
     ProcessedExportOperations,
@@ -110,7 +112,7 @@ def _procesar(
 ) -> ExportResult:
     """Valida DTO y delega; errores de capa no se confunden con Pydantic."""
     content = raw.encode()
-    limits.validar_json(len(content))
+    validar_json_http(content, limits)
     try:
         dto = _EXPORT_REQUEST.validate_json(content, strict=True)
     except ValidationError as error:
@@ -188,6 +190,7 @@ def crear_router_exportacion(
         if media_type != "multipart/form-data":
             raise RequestContractError(MALFORMED)
         with capacity.ocupar():
+            await validar_multipart_completo(request)
             try:
                 form = await request.form(
                     max_files=1, max_fields=1, max_part_size=limits.max_request_bytes

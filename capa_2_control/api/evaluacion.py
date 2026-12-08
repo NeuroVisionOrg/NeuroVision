@@ -26,7 +26,9 @@ from capa_2_control.api.errores import (
     error_lectura,
     error_recursos,
     error_validacion_resultados,
+    validar_json_http,
 )
+from capa_2_control.api.frontera_http import validar_multipart_completo
 from capa_2_control.casos_uso.evaluacion import EvaluationOperations, evaluar_resultado
 from capa_2_control.casos_uso.previsualizacion import InputMismatchError
 from capa_2_control.recursos import (
@@ -86,7 +88,7 @@ def _procesar(
 ) -> bytes:
     """Acota JSON, valida el snapshot y procesa en un hilo de trabajo."""
     content = raw.encode()
-    limits.validar_json(len(content))
+    validar_json_http(content, limits)
     try:
         dto = EvaluationRequest.model_validate_json(content, strict=True)
     except ValidationError as error:
@@ -158,6 +160,7 @@ def crear_router_evaluacion(
         if media_type != "multipart/form-data":
             raise RequestContractError(MALFORMED)
         with capacity.ocupar():
+            await validar_multipart_completo(request)
             try:
                 form = await request.form(
                     max_files=2, max_fields=1, max_part_size=limits.max_request_bytes

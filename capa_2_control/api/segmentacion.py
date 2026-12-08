@@ -22,6 +22,7 @@ from capa_2_control.api.errores import (
     error_seleccion,
     parsear_segmentacion_http,
 )
+from capa_2_control.api.frontera_http import validar_multipart_completo
 from capa_2_control.casos_uso.ejecucion_segmentacion import (
     OperacionesSegmentacion,
     ejecutar_segmentacion,
@@ -179,6 +180,7 @@ def crear_router_segmentacion(
         if media_type != "multipart/form-data":
             raise RequestContractError(MALFORMED)
         with capacity.ocupar():
+            await validar_multipart_completo(request)
             try:
                 form = await request.form(
                     max_files=1, max_fields=1, max_part_size=limits.max_request_bytes
