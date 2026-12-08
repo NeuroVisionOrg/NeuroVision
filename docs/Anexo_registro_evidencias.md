@@ -553,3 +553,89 @@ criptografica ni una nueva ejecucion independiente.
 | `SV-AUD-01-20261208T201712755628Z` | `informe.json` | `131572f03a649f89235e6fc5ba6b7f730ca5b84a1e168df2586d2300c8927a0a` |
 | `SV-AUD-01-20261208T201712755628Z` | `original.csv` | `1db9510dcd9b9eabfbff84b6f3078f597da986b3bcf0ef9a41e9e45e57338955` |
 | `SV-AUD-01-20261208T201712755628Z` | `simulacion-compacta.csv` | `53b64cc2272bc4d72457e7ae599278151aa1cb5f3c9c44d579fdc6407df724dc` |
+
+## Seguimiento experimental posterior al PR #24
+
+Base de IN-04 y PF-02: `4e6f72dd53866c4090ef2d09e32bb45733415257`.
+
+### IN-04: comparacion y exportacion
+
+Doce ejecuciones reales convergentes en FX-03 y FX-04.
+Se verificaron cambios aislados de omega, cambios multiples,
+identidades de sistemas, ejecuciones distintas y cambios de
+beta, ROI y etiquetas.
+
+CSV y PNG de ejecuciones anteriores permanecieron recuperables.
+Se verificaron rechazo de original discordante y recuperacion
+tras fallo controlado del exportador CSV, sin repetir SOR.
+
+Las regresiones de composicion real conservan estas verificaciones
+en el CI. El fallo de Servicios se provoca mediante un doble acotado.
+La evaluacion de referencias y la seleccion desde Interfaz permanecen
+pendientes; IN-04 no esta cerrado en su totalidad.
+
+### PF-02 y PF-02B: escalamiento con gradiente
+
+ROI completa, dos semillas opuestas, beta=0, x0 cero,
+rtol=1e-6, atol=1e-10 y maximo de 2000 barridos.
+Una ejecucion de calentamiento y tres mediciones por configuracion.
+
+| Sistema | Incognitas | NNZ | Omega 1.2 | Omega 1.8 | Omega 1.9 |
+|---|---:|---:|---:|---:|---:|
+| GRAD-2D-32 | 1022 | 4982 | NC | 1958 | 945 |
+| GRAD-2D-64 | 4094 | 20214 | NC | NC | NC |
+| GRAD-3D-8 | 510 | 3186 | NC | 476 | 180 |
+| GRAD-3D-16 | 4094 | 27122 | NC | NC | NC |
+
+NC: MAX_ITERATIONS. Total: 48 ejecuciones, 12 calentamientos
+y 36 mediciones; 12 mediciones convergentes y 24 no convergentes.
+
+Se verifico identidad de sistemas y entradas entre valores de omega.
+Pico RSS observado: 100.41015625 MiB en procesos directos.
+No se garantiza convergencia de toda ROI admitida.
+No se cambia el omega predeterminado ni los limites vigentes.
+La serie 32^3 no se ejecuta por exceder el perfil actual.
+
+### AUD-01: coste de integridad multipart
+
+Comparacion historica entre `eb651aee4bbea6b686a76015e41f9ac845d40a64`
+y `9dd0af867fe7d8fb57ac91d5ad51da20d31015a0`.
+
+TestClient, doble de Traduccion identico, mismas cargas,
+presupuestos y dependencias. 24 solicitudes validas completadas,
+incluidos seis calentamientos, con respuestas identicas.
+
+| Cuerpo (bytes) | Base (ms) | Corregido (ms) | Preflight (ms) | Pico RSS corregido (MiB) |
+|---:|---:|---:|---:|---:|
+| 1262 | 4.1701 | 4.1220 | 0.1061 | 86.09375 |
+| 3145930 | 15.4225 | 19.7584 | 1.8838 | 107.40625 |
+| 5242880 | 25.5928 | 20.3698 | 1.8674 | 114.3828125 |
+
+El cierre malformado paso de HTTP 200 y dos llamadas a Traduccion
+a HTTP 400 y cero llamadas. Se verifico recuperacion posterior.
+
+Las diferencias de tiempo total no demuestran una aceleracion
+causal. La memoria incluye cliente y aplicacion en un mismo
+proceso. La carga maxima incluye epilogo sintetico.
+No se obtienen conclusiones firmes de CPU debido a su resolucion.
+
+Se completa el seguimiento experimental historico del preflight.
+PF-03 integral, navegador y revalidacion tras SV-AUD-01
+permanecen pendientes.
+
+### Inventario de nuevas evidencias sinteticas
+
+| Directorio | Archivo | SHA-256 |
+|---|---|---|
+| `IN04-20261208T210535540437Z` | `resultados.json` | `2f5437b50d7598b55caccf975b48f2350657c10ac7ec0fac7f6b2e8df710d480` |
+| `PF02-gradiente-20261208T211001Z` | `experimento.py` | `727cf106cddfcaa4822f384510c293c503774bc847d7df1f5301027c13952907` |
+| `PF02-gradiente-20261208T211001Z` | `manifiestos.jsonl` | `e3c6b57cdd66f0d2447c235af50921793993541fc23fa532bcb3cf88dc3ef67a` |
+| `PF02-gradiente-20261208T211001Z` | `ejecuciones.jsonl` | `c175b11983507e2a50f92616269f86c7b38a9af73f44c5859481642ca929a5a9` |
+| `PF02B-20261208T211405984261Z` | `comparacion.json` | `0776434a0bae6ee6bb83a89dd16d7df1bc354eb7d6001464279dfe8847db6c30` |
+| `PF02B-20261208T211405984261Z/omega-1.8` | `ejecuciones.jsonl` | `1f5788e09d1e2ab37c342fa75019c758dd8ee27f70c0ade169ce007be52536e8` |
+| `PF02B-20261208T211405984261Z/omega-1.9` | `ejecuciones.jsonl` | `08fc1eb9c2e39afda93b21ca7a91a028cb2a6ecd1b533802b177c358bc8b249c` |
+| `AUD01-rendimiento-20261208T212234Z` | `benchmark.py` | `1fe9ec98c6d28c3e6a1dc410aed4d8e9797440dc1da52ae37fb2491c19146b0a` |
+| `AUD01-rendimiento-20261208T212234Z` | `manifiestos.jsonl` | `4253926a30cfec3da7af1672521268497d4f8dd42652fe7dc000cb673a709ff3` |
+| `AUD01-rendimiento-20261208T212234Z` | `ejecuciones.jsonl` | `dfa2689d20214460fbad23baf0afc246c32937762f0abea4b2c27653578b93b5` |
+| `AUD01-rendimiento-20261208T212234Z` | `rechazos.jsonl` | `1eed322a7b20c3f3df3fac024f533fa149473fda58cdaf295daf8d99fad32976` |
+| `AUD01-rendimiento-20261208T212234Z` | `resumen.jsonl` | `26bea611a0ac0957d2dd598053b1626fdfd20707c7a32bde3f2973d5c26683df` |
