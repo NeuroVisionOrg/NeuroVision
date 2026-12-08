@@ -1,3 +1,4 @@
+import { sameJson } from '../../shared/api/responseValidation'
 import type {
   InputMode,
   MetricsDTO,
@@ -84,14 +85,14 @@ export class ComparisonStore {
 
   attachMetrics(runId: string, metrics: MetricsDTO): void {
     const target = this.entries.find((item) => item.runId === runId)
-    if (target !== undefined) {
-      target.metrics = metrics
+    if (target === undefined || metrics.run_id !== runId || metrics.mode !== target.mode) {
+      throw new Error('Metricas de otra ejecucion')
     }
+    target.metrics = metrics
   }
 
   /**
-   * Indica si todas las ejecuciones almacenadas comparten exactamente el mismo system_id
-   * (misma imagen, ROI, semillas y β), garantizando una comparación justa de ω en SOR.
+   * Identidad algebraica de A y b; por si sola no prueba una comparacion aislada de omega.
    */
   hasConsistentSystemId(): boolean {
     if (this.entries.length <= 1) {
@@ -99,6 +100,30 @@ export class ComparisonStore {
     }
     const baseline = this.entries[0]?.systemId
     return this.entries.every((item) => item.systemId === baseline)
+  }
+
+  hasOnlyOmegaChanges(): boolean {
+    const first = this.entries[0]?.snapshot
+    if (first === undefined || this.entries.length < 2 || !this.hasConsistentSystemId())
+      return false
+    const { omega: baselineOmega, ...baselineSolver } = first.effective_solver
+    return (
+      this.entries.some((entry) => entry.omega !== baselineOmega) &&
+      this.entries.every(({ snapshot }) => {
+        const { omega, ...solver } = snapshot.effective_solver
+        return (
+          Number.isFinite(omega) &&
+          snapshot.input_id === first.input_id &&
+          snapshot.preparation_version === first.preparation_version &&
+          sameJson(snapshot.geometry, first.geometry) &&
+          sameJson(snapshot.roi, first.roi) &&
+          sameJson(snapshot.seeds, first.seeds) &&
+          sameJson(snapshot.effective_model, first.effective_model) &&
+          sameJson(snapshot.normalization_record, first.normalization_record) &&
+          sameJson(solver, baselineSolver)
+        )
+      })
+    )
   }
 
   clear(): void {

@@ -64,8 +64,12 @@ export function validateExecutionParameters(
   if (params.rtol === 0 && params.atol === 0) {
     errors.push('Al menos una tolerancia debe ser positiva.')
   }
-  if (!Number.isInteger(params.maxIterations) || params.maxIterations < 1) {
-    errors.push('El máximo de iteraciones debe ser un entero mayor o igual a 1.')
+  if (
+    !Number.isInteger(params.maxIterations) ||
+    params.maxIterations < 1 ||
+    params.maxIterations > 2000
+  ) {
+    errors.push('El máximo de iteraciones debe ser un entero entre 1 y 2000 para el perfil piloto.')
   }
 
   return {

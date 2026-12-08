@@ -328,3 +328,8 @@ body {
   align-items: center;
   gap: 0.5rem;
 }
+
+/* Respect the HTML hidden attribute despite layout display rules. */
+[hidden] {
+  display: none !important;
+}

@@ -104,6 +104,8 @@ describe('NeuroVisionClient', () => {
         connectivity: 4,
         boundary_policy: 'roi_only_v1',
         weight_policy: 'intensity_exponential_v1',
+        normalization_policy: 'roi_minmax_v1',
+        probability_atol: 0,
       },
       effective_solver: {
         method: 'sor',
@@ -111,9 +113,15 @@ describe('NeuroVisionClient', () => {
         rtol: 1e-6,
         atol: 1e-10,
         max_iterations: 500,
+        stopping_threshold: 1e-6,
         initialization: 'zero',
       },
-      normalization_record: { minimum: 0, maximum: 1, policy: 'roi_minmax_v1' },
+      normalization_record: {
+        minimum: 0,
+        maximum: 1,
+        policy: 'roi_minmax_v1',
+        constant_intensity: false,
+      },
       solver: {
         method: 'sor',
         status: 'CONVERGED',
@@ -161,5 +169,27 @@ describe('NeuroVisionClient', () => {
     expect(isReconstructed2D(snapshot)).toBe(true)
     expect('mesh' in snapshot).toBe(false)
     expect('graph' in snapshot).toBe(false)
+  })
+})
+
+describe('validación estructural de HTTP v2', () => {
+  it('rechaza una previsualización 200 que no respeta el contrato', async () => {
+    const mock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response(JSON.stringify({ contract_version: '1' }), { status: 200 }))
+    const client = new NeuroVisionClient('/api/v1', mock)
+    await expect(client.previewInput(new Blob(['fixture']), '2d')).rejects.toThrow(
+      'HTTP v2 incompatible',
+    )
+  })
+  it('rechaza health exitoso de otro servicio', async () => {
+    const mock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        new Response(JSON.stringify({ service: 'otro', status: 'ok' }), { status: 200 }),
+      )
+    await expect(new NeuroVisionClient('/api/v1', mock).checkHealth()).rejects.toThrow(
+      'health incompatible',
+    )
   })
 })

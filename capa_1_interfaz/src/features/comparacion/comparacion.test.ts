@@ -37,6 +37,8 @@ function createMockRun(
       connectivity: 4 as const,
       boundary_policy: 'roi_only_v1' as const,
       weight_policy: 'intensity_exponential_v1' as const,
+      normalization_policy: 'roi_minmax_v1' as const,
+      probability_atol: 0,
     },
     effective_solver: {
       method: 'sor' as const,
@@ -44,9 +46,15 @@ function createMockRun(
       rtol: 1e-6,
       atol: 1e-10,
       max_iterations: 500,
+      stopping_threshold: 1e-6,
       initialization: 'zero' as const,
     },
-    normalization_record: { minimum: 0, maximum: 1, policy: 'roi_minmax_v1' as const },
+    normalization_record: {
+      minimum: 0,
+      maximum: 1,
+      policy: 'roi_minmax_v1' as const,
+      constant_intensity: false,
+    },
     solver: {
       method: 'sor' as const,
       status: 'CONVERGED' as const,
@@ -114,5 +122,22 @@ describe('ComparisonStore', () => {
     const run3 = createMockRun('run-3', 'sys-different', 1.5, 22)
     store.recordRun(run3.result, run3.snapshot)
     expect(store.hasConsistentSystemId()).toBe(false)
+  })
+})
+
+describe('comparación aislada de omega', () => {
+  it('distingue tolerancias, modelo y sistemas aunque coincida system_id', () => {
+    const store = new ComparisonStore()
+    const a = createMockRun('a', 'sys', 1.2, 10)
+    const b = createMockRun('b', 'sys', 1.8, 8)
+    store.recordRun(a.result, a.snapshot)
+    expect(store.hasOnlyOmegaChanges()).toBe(false)
+    store.recordRun(b.result, b.snapshot)
+    expect(store.hasOnlyOmegaChanges()).toBe(true)
+    const c = createMockRun('c', 'sys', 1.9, 7)
+    c.snapshot.effective_solver.rtol = 1e-5
+    store.recordRun(c.result, c.snapshot)
+    expect(store.hasConsistentSystemId()).toBe(true)
+    expect(store.hasOnlyOmegaChanges()).toBe(false)
   })
 })

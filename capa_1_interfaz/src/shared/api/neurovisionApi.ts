@@ -13,6 +13,8 @@ import type {
   SegmentRequest,
 } from '../types/contracts'
 
+import { parseMetrics, parsePreview, parseRun } from './responseValidation'
+
 export interface HealthResponse {
   service: string
   status: string
@@ -56,7 +58,9 @@ function isErrorDTO(payload: unknown): payload is ErrorDTO {
     typeof candidate.error === 'object' &&
     candidate.error !== null &&
     typeof candidate.error.code === 'string' &&
-    typeof candidate.error.message === 'string'
+    typeof candidate.error.message === 'string' &&
+    typeof candidate.error.stage === 'string' &&
+    (candidate.error.request_id === null || typeof candidate.error.request_id === 'string')
   )
 }
 
@@ -137,6 +141,8 @@ export function toRunSnapshot(result: RunResultDTO): RunSnapshotDTO {
       },
     }
 
+    if (selection2D.seeds.length !== result.seeds.length)
+      throw new Error('Semillas incompatibles con 2D')
     if (result.solver.status === 'CONVERGED' && isReconstruction2DOK(result.reconstruction)) {
       return {
         ...identity,
@@ -179,6 +185,8 @@ export function toRunSnapshot(result: RunResultDTO): RunSnapshotDTO {
       },
     }
 
+    if (selection3D.seeds.length !== result.seeds.length)
+      throw new Error('Semillas incompatibles con 3D')
     if (result.solver.status === 'CONVERGED' && isReconstruction3DOK(result.reconstruction)) {
       return {
         ...identity,
@@ -223,7 +231,18 @@ export class NeuroVisionClient {
       method: 'GET',
       signal,
     })
-    return this.parseJsonResponse<HealthResponse>(response)
+    const body: unknown = await this.parseJsonResponse(response)
+    if (
+      typeof body !== 'object' ||
+      body === null ||
+      !('service' in body) ||
+      !('status' in body) ||
+      body.service !== 'neurovision' ||
+      body.status !== 'ok'
+    ) {
+      throw new Error('Respuesta de health incompatible')
+    }
+    return { service: body.service, status: body.status }
   }
 
   async previewInput(
@@ -241,7 +260,7 @@ export class NeuroVisionClient {
       body: form,
       signal,
     })
-    return this.parseJsonResponse<PreviewDTO>(response)
+    return parsePreview(await this.parseJsonResponse(response), mode)
   }
 
   async segment(
@@ -258,7 +277,7 @@ export class NeuroVisionClient {
       body: form,
       signal,
     })
-    return this.parseJsonResponse<RunResultDTO>(response)
+    return parseRun(await this.parseJsonResponse(response), request)
   }
 
   async evaluate(
@@ -277,7 +296,7 @@ export class NeuroVisionClient {
       body: form,
       signal,
     })
-    return this.parseJsonResponse<MetricsDTO>(response)
+    return parseMetrics(await this.parseJsonResponse(response), request)
   }
 
   async exportResult(
@@ -317,11 +336,11 @@ export class NeuroVisionClient {
     return { blob, filename, mediaType }
   }
 
-  private async parseJsonResponse<T>(response: Response): Promise<T> {
+  private async parseJsonResponse(response: Response): Promise<unknown> {
     if (!response.ok) {
       await this.throwApiError(response)
     }
-    return (await response.json()) as T
+    return (await response.json()) as unknown
   }
 
   private async throwApiError(response: Response): Promise<never> {

@@ -95,6 +95,16 @@ export class RoiStore {
   private dragAnchor: GridPoint2D | null = null
   private draftRoi: ROISelection | null = null
 
+  restore2D(roi: ROISelection): void {
+    this.clear()
+    this.roi2D = { ...roi }
+  }
+
+  restore3D(roi: ROI3DSelection): void {
+    this.clear()
+    this.roi3D = { ...roi }
+  }
+
   getRoi2D(): ROISelection | null {
     return this.roi2D
   }

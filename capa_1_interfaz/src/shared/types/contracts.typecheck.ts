@@ -7,6 +7,7 @@ import type {
   MeshDTO,
   NonConvergedDiagnostic,
   Reconstruction2D,
+  ReferenceAssociationDTO,
   ROISelection,
   RunResultDTO,
   RunSnapshotDTO,
@@ -64,7 +65,7 @@ export type ContractChecks = [
         contract_version: '2'
         snapshot: FailedSnapshot
         reference_policy: 'BRISC_BIN_128'
-        reference_association: string
+        association: ReferenceAssociationDTO
       },
       EvaluationRequest
     >

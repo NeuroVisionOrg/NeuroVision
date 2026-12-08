@@ -20,6 +20,7 @@ import {
   isReconstructed3D,
   toRunSnapshot,
 } from './shared/api/neurovisionApi'
+import { sameJson } from './shared/api/responseValidation'
 import { decodeArrayDTO, extractAxialSliceUint8 } from './shared/geometry/arrayDecoder'
 import { expandRoiMask2D, expandRoiMask3D } from './shared/geometry/roiMaskProjection'
 import type { InputMode, PreviewDTO, RunResultDTO, Shape3D } from './shared/types/contracts'
@@ -53,6 +54,7 @@ function bootstrapApp(): void {
       <header class="nv-topbar">
         <div class="nv-brand">
           <h1>NeuroVision · Caminata Aleatoria con SOR</h1>
+          <p class="nv-muted">Prototipo educativo de segmentación asistida. No es una herramienta de diagnóstico.</p>
           <span id="nv-health-badge" class="nv-badge">Verificando API...</span>
         </div>
         <div class="nv-toolbar-controls">
@@ -174,7 +176,7 @@ function bootstrapApp(): void {
 
             <div id="nv-3d-box" class="nv-stage-box" hidden>
               <div class="nv-stage-header">
-                <span>Reconstrucción Volumétrica 3D · Marco RAS+ (mm)</span>
+                <span>Superficie 3D · RAS+ (mm), vista centrada</span>
                 <span>Arrastrar: rotar · Rueda: zoom</span>
               </div>
               <div id="nv-three-container" class="nv-stage-canvas"></div>
@@ -197,11 +199,11 @@ function bootstrapApp(): void {
                       <th>Barridos</th>
                       <th>Residual final</th>
                       <th>Tiempo (ms)</th>
-                      <th>system_id</th>
+                      <th>system_id</th><th>β / umbral / rtol / atol / máximo</th>
                     </tr>
                   </thead>
                   <tbody id="nv-runs-tbody">
-                    <tr><td colspan="7" class="nv-muted">Aún no hay ejecuciones registradas.</td></tr>
+                    <tr><td colspan="8" class="nv-muted">Aún no hay ejecuciones registradas.</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -214,6 +216,17 @@ function bootstrapApp(): void {
                 </button>
                 <label class="nv-btn" for="nv-ref-input">Evaluar con referencia</label>
                 <input id="nv-ref-input" type="file" accept=".png,.jpg,.jpeg,.nii,.nii.gz" hidden />
+              </div>
+              <div class="nv-field" style="margin-top: 0.65rem;">
+                <span>Asociación de referencia (solo ROI)</span>
+                <select id="nv-ref-evidence">
+                  <option value="">Seleccione la evidencia de correspondencia</option>
+                  <option value="manifest">Manifiesto verificado</option>
+                  <option value="documented_pair">Par documentado</option>
+                </select>
+                <label><input type="checkbox" id="nv-ref-confirmed" /> Confirmo que la referencia corresponde al mismo original.</label>
+                <label><input type="checkbox" id="nv-ref-authorized" /> Confirmo que su uso está autorizado.</label>
+                <span class="nv-muted">La evaluación requiere un proveedor habilitado. La confirmación no certifica procedencia ni alineación clínica.</span>
               </div>
               <p id="nv-metrics-output" class="nv-muted" style="margin-top: 0.45rem;"></p>
             </div>
@@ -261,6 +274,10 @@ function bootstrapApp(): void {
   let study: LoadedStudy | null = null
   let pointerMode: ViewerPointerMode = 'pan'
   let isBusy = false
+  let displayedRunId: string | null = null
+  const refEvidence = mustGetElement<HTMLSelectElement>(appRoot, '#nv-ref-evidence')
+  const refConfirmed = mustGetElement<HTMLInputElement>(appRoot, '#nv-ref-confirmed')
+  const refAuthorized = mustGetElement<HTMLInputElement>(appRoot, '#nv-ref-authorized')
 
   function setBanner(
     message: string,
@@ -272,16 +289,24 @@ function bootstrapApp(): void {
 
   function readExecutionParameters(): ExecutionParameters {
     return {
-      beta: Number(mustGetElement<HTMLInputElement>(appRoot, '#nv-beta-input').value),
-      threshold: Number(mustGetElement<HTMLInputElement>(appRoot, '#nv-threshold-input').value),
-      omega: Number(mustGetElement<HTMLInputElement>(appRoot, '#nv-omega-input').value),
-      maxIterations: Number(mustGetElement<HTMLInputElement>(appRoot, '#nv-maxiter-input').value),
-      rtol: Number(mustGetElement<HTMLInputElement>(appRoot, '#nv-rtol-input').value),
-      atol: Number(mustGetElement<HTMLInputElement>(appRoot, '#nv-atol-input').value),
+      beta: mustGetElement<HTMLInputElement>(appRoot, '#nv-beta-input').valueAsNumber,
+      threshold: mustGetElement<HTMLInputElement>(appRoot, '#nv-threshold-input').valueAsNumber,
+      omega: mustGetElement<HTMLInputElement>(appRoot, '#nv-omega-input').valueAsNumber,
+      maxIterations: mustGetElement<HTMLInputElement>(appRoot, '#nv-maxiter-input').valueAsNumber,
+      rtol: mustGetElement<HTMLInputElement>(appRoot, '#nv-rtol-input').valueAsNumber,
+      atol: mustGetElement<HTMLInputElement>(appRoot, '#nv-atol-input').valueAsNumber,
     }
   }
 
   function syncAnnotationsAndSummary(): void {
+    appRoot
+      .querySelectorAll<HTMLInputElement | HTMLButtonElement>(
+        '#nv-kmin-input, #nv-kmax-input, #nv-undo-seed-btn, #nv-clear-sel-btn, #nv-beta-input, #nv-threshold-input, #nv-omega-input, #nv-maxiter-input, #nv-rtol-input, #nv-atol-input',
+      )
+      .forEach((element) => {
+        element.disabled = isBusy
+      })
+    syncResultActions()
     if (study === null) {
       viewer2d.setAnnotations({ roi: null, draftRoi: null, seeds: [] })
       selectionSummary.textContent = 'Cargue una imagen para definir la ROI y marcar semillas.'
@@ -304,7 +329,17 @@ function bootstrapApp(): void {
           ? 'ROI: sin definir'
           : `ROI: [${roi.x_min}, ${roi.x_max}) × [${roi.y_min}, ${roi.y_max})`
       selectionSummary.textContent = `${roiText} · ${seedStatus.message}`
-      runBtn.disabled = isBusy || roi === null || !seedStatus.isValid
+      const elements = roi === null ? 0 : (roi.x_max - roi.x_min) * (roi.y_max - roi.y_min)
+      if (elements > 4096 || seeds.length > 2048 || (roi !== null && seeds.length >= elements))
+        selectionSummary.textContent +=
+          ' · Selección fuera de límites: ROI ≤4096, semillas ≤2048 y al menos una incógnita.'
+      runBtn.disabled =
+        isBusy ||
+        roi === null ||
+        !seedStatus.isValid ||
+        elements > 4096 ||
+        seeds.length > 2048 ||
+        seeds.length >= elements
       return
     }
 
@@ -325,7 +360,20 @@ function bootstrapApp(): void {
         ? 'ROI 3D: sin definir'
         : `ROI 3D: i[${roi3d.i_min},${roi3d.i_max}) j[${roi3d.j_min},${roi3d.j_max}) k[${roi3d.k_min},${roi3d.k_max})`
     selectionSummary.textContent = `${roiText} · ${seedStatus.message}`
-    runBtn.disabled = isBusy || roi3d === null || !seedStatus.isValid
+    const elements =
+      roi3d === null
+        ? 0
+        : (roi3d.i_max - roi3d.i_min) * (roi3d.j_max - roi3d.j_min) * (roi3d.k_max - roi3d.k_min)
+    if (elements > 4096 || seeds3d.length > 2048 || (roi3d !== null && seeds3d.length >= elements))
+      selectionSummary.textContent +=
+        ' · Selección fuera de límites: ROI ≤4096, semillas ≤2048 y al menos una incógnita.'
+    runBtn.disabled =
+      isBusy ||
+      roi3d === null ||
+      !seedStatus.isValid ||
+      elements > 4096 ||
+      seeds3d.length > 2048 ||
+      seeds3d.length >= elements
   }
 
   function refreshViewerFrame(resetView = false): void {
@@ -381,6 +429,7 @@ function bootstrapApp(): void {
         return
       }
       if (pointerMode === 'roi') {
+        invalidateResultVisuals()
         roiStore.startDrag(pixel)
         syncAnnotationsAndSummary()
         return
@@ -391,6 +440,7 @@ function bootstrapApp(): void {
           study.mode === '2d'
             ? seedStore.addSeed2D(pixel.x, pixel.y, label, roiStore.getRoi2D())
             : seedStore.addSeed3D(pixel.x, pixel.y, study.activeSliceK, label, roiStore.getRoi3D())
+        if (res.accepted) invalidateResultVisuals()
         if (!res.accepted) {
           setBanner(
             res.reason === 'NO_ROI'
@@ -403,22 +453,28 @@ function bootstrapApp(): void {
       }
     },
     onPixelMove: ({ pixel }) => {
-      if (study === null || pointerMode !== 'roi') {
+      if (study === null || isBusy || pointerMode !== 'roi') {
         return
       }
       roiStore.updateDrag(pixel, study.width, study.height)
       syncAnnotationsAndSummary()
     },
     onPixelUp: ({ pixel }) => {
-      if (study === null || pointerMode !== 'roi') {
+      if (study === null || isBusy || pointerMode !== 'roi') {
         return
       }
       if (study.mode === '2d') {
         const nextRoi = roiStore.commitDrag2D(pixel, study.width, study.height)
         seedStore.pruneToRoi2D(nextRoi)
       } else {
-        const kMin = Number(kMinInput.value)
-        const kMax = Number(kMaxInput.value)
+        const kMin = kMinInput.valueAsNumber
+        const kMax = kMaxInput.valueAsNumber
+        if (!validKRange(kMin, kMax, study.depth)) {
+          roiStore.cancelDrag()
+          syncAnnotationsAndSummary()
+          setBanner('Rango k inválido: use enteros y k_min < k_max.', 'warning')
+          return
+        }
         const nextRoi3d = roiStore.commitDrag3D(
           pixel,
           study.width,
@@ -437,73 +493,173 @@ function bootstrapApp(): void {
     },
   })
 
-  const viewer3d = new ThreeMeshViewer(mustGetElement(appRoot, '#nv-three-container'))
+  let viewer3d: ThreeMeshViewer | null = null
+  function ensureMeshViewer(): ThreeMeshViewer | null {
+    if (viewer3d !== null) return viewer3d
+    const container = mustGetElement(appRoot, '#nv-three-container')
+    try {
+      viewer3d = new ThreeMeshViewer(container)
+    } catch {
+      container.textContent = 'WebGL no disponible. La máscara axial sigue disponible.'
+    }
+    return viewer3d
+  }
+
+  function syncResultActions(): void {
+    const selected = comparisonStore.getSelectedEntry()
+    const sameStudy =
+      selected !== null && study !== null && selected.inputId === study.preview.input_id
+    exportCsvBtn.disabled = isBusy || !sameStudy
+    const reconstructed = selected !== null && selected.reconstructionStatus === 'OK'
+    let validSlice = true
+    if (selected !== null && study !== null && isReconstructed3D(selected.snapshot)) {
+      validSlice =
+        study.activeSliceK >= selected.snapshot.roi.k_min &&
+        study.activeSliceK < selected.snapshot.roi.k_max
+    }
+    exportPngBtn.disabled = isBusy || !sameStudy || !reconstructed || !validSlice
+    refInput.disabled = isBusy || !sameStudy || !reconstructed
+  }
+
+  function renderMetrics(): void {
+    const selected = comparisonStore.getSelectedEntry()
+    const m = selected?.metrics
+    if (m == null) {
+      metricsOutput.textContent = 'Dice / IoU: no disponibles para la ejecución seleccionada.'
+      return
+    }
+    const value = (n: number | null) => (n === null ? 'No definido' : n.toFixed(4))
+    metricsOutput.textContent =
+      `Ejecución #${selected?.index} · ROI · Dice: ${value(m.dice)} · IoU: ${value(m.iou)} · TP: ${m.true_positives} · FP: ${m.false_positives} · FN: ${m.false_negatives}` +
+      (m.volume_mm3 === null ? '' : ` · Volumen: ${m.volume_mm3.toFixed(3)} mm³`)
+  }
 
   function renderComparisonTable(): void {
     const entries = comparisonStore.getEntries()
     const selected = comparisonStore.getSelectedEntry()
-    exportCsvBtn.disabled = selected === null
-    exportPngBtn.disabled = selected === null
-
+    syncResultActions()
+    renderMetrics()
+    runsTbody.replaceChildren()
     if (entries.length === 0) {
-      runsTbody.innerHTML =
-        '<tr><td colspan="7" class="nv-muted">Aún no hay ejecuciones registradas.</td></tr>'
-      parityNote.textContent =
-        'Ejecute el solver con distintos valores de ω para comparar barridos y residual final.'
+      const row = runsTbody.insertRow()
+      const cell = row.insertCell()
+      cell.colSpan = 8
+      cell.textContent = 'Aún no hay ejecuciones registradas.'
+      parityNote.textContent = 'Ejecute SOR con distintos valores de ω para comparar.'
       return
     }
+    parityNote.textContent =
+      entries.length === 1
+        ? 'Seleccione otra configuración y ejecute SOR para comparar.'
+        : !comparisonStore.hasConsistentSystemId()
+          ? 'Sistemas distintos: no es una comparación aislada de ω.'
+          : comparisonStore.hasOnlyOmegaChanges()
+            ? 'Mismo sistema y mismos parámetros restantes: comparación aislada de ω.'
+            : 'Mismo sistema, pero otros parámetros o selección difieren, o no cambió ω.'
+    for (const entry of entries) {
+      const row = runsTbody.insertRow()
+      row.dataset.runId = entry.runId
+      row.classList.toggle('selected', selected?.runId === entry.runId)
+      row.style.cursor = 'pointer'
+      const config = entry.snapshot.effective_solver
+      const fields = [
+        String(entry.index),
+        String(entry.omega),
+        entry.status,
+        String(entry.sweeps),
+        entry.finalResidual?.toExponential(2) ?? 'N/A',
+        (entry.elapsedSeconds * 1000).toFixed(1),
+        entry.systemId.slice(0, 10) + '…',
+        `${entry.beta} / ${entry.threshold} / ${config.rtol} / ${config.atol} / ${config.max_iterations}`,
+      ]
+      for (const field of fields) row.insertCell().textContent = field
+    }
+  }
 
-    parityNote.textContent = comparisonStore.hasConsistentSystemId()
-      ? 'Todos los ensayos comparten exactamente el mismo system_id (comparación pura de ω sobre el mismo Ax = b).'
-      : 'Aviso: hay ejecuciones con distinto system_id (cambiaron imagen, ROI, semillas o β).'
+  function invalidateResultVisuals(): void {
+    if (displayedRunId === null || study === null) return
+    displayedRunId = null
+    study.maskVolumeOrPlane = null
+    study.boundaryPlane2D = null
+    viewer3d?.setMesh(null)
+    refreshViewerFrame(false)
+    graphContainer.textContent =
+      'Selección modificada. El resultado anterior sigue disponible en el historial.'
+    setBanner(
+      'Selección o parámetros modificados. Ejecute SOR o seleccione un resultado anterior.',
+      'neutral',
+    )
+  }
 
-    runsTbody.innerHTML = entries
-      .map((entry) => {
-        const isSelected = selected?.runId === entry.runId
-        const residualText =
-          entry.finalResidual !== null ? entry.finalResidual.toExponential(2) : 'N/A'
-        return `
-          <tr data-run-id="${entry.runId}" class="${isSelected ? 'selected' : ''}" style="cursor: pointer;">
-            <td>${entry.index}</td>
-            <td>${entry.omega}</td>
-            <td>${entry.status}</td>
-            <td>${entry.sweeps}</td>
-            <td>${residualText}</td>
-            <td>${(entry.elapsedSeconds * 1000).toFixed(1)}</td>
-            <td>${entry.systemId.slice(0, 10)}…</td>
-          </tr>
-        `
-      })
-      .join('')
+  function restoreSelection(snapshot: ReturnType<typeof toRunSnapshot>): void {
+    seedStore.clearAll()
+    if ('x_min' in snapshot.roi) {
+      roiStore.restore2D(snapshot.roi)
+      for (const seed of snapshot.seeds)
+        if ('x' in seed) seedStore.addSeed2D(seed.x, seed.y, seed.label, snapshot.roi)
+    } else {
+      roiStore.restore3D(snapshot.roi)
+      for (const seed of snapshot.seeds)
+        if ('i' in seed) seedStore.addSeed3D(seed.i, seed.j, seed.k, seed.label, snapshot.roi)
+      kMinInput.value = String(snapshot.roi.k_min)
+      kMaxInput.value = String(snapshot.roi.k_max)
+      if (
+        study !== null &&
+        (study.activeSliceK < snapshot.roi.k_min || study.activeSliceK >= snapshot.roi.k_max)
+      ) {
+        study.activeSliceK = snapshot.roi.k_min
+        sliceSlider.value = String(study.activeSliceK)
+      }
+    }
+    const fields = {
+      beta: snapshot.effective_model.beta,
+      threshold: snapshot.effective_model.threshold,
+      omega: snapshot.effective_solver.omega,
+      rtol: snapshot.effective_solver.rtol,
+      atol: snapshot.effective_solver.atol,
+      maxiter: snapshot.effective_solver.max_iterations,
+    }
+    for (const [key, value] of Object.entries(fields))
+      mustGetElement<HTMLInputElement>(appRoot, `#nv-${key}-input`).value = String(value)
+    syncAnnotationsAndSummary()
+  }
+
+  function validKRange(min: number, max: number, depth: number): boolean {
+    return Number.isInteger(min) && Number.isInteger(max) && min >= 0 && max <= depth && min < max
   }
 
   function applyResultVisuals(result: RunResultDTO): void {
+    if (
+      study === null ||
+      result.input_id !== study.preview.input_id ||
+      !sameJson(result.geometry, study.preview.geometry)
+    )
+      throw new Error('Resultado de otro estudio')
     const outcome = interpretRunOutcome(result)
+    const snapshot = toRunSnapshot(result)
+    restoreSelection(snapshot)
+    displayedRunId = result.run_id
     setBanner(`${outcome.headline}. ${outcome.details}`, outcome.severity)
 
     if (result.graph.status === 'OK') {
-      graphContainer.innerHTML = `<img class="nv-graph-img" src="data:image/png;base64,${result.graph.png_base64}" alt="Convergencia residual SOR" />`
+      const img = document.createElement('img')
+      img.className = 'nv-graph-img'
+      img.alt = 'Convergencia residual SOR'
+      img.src = `data:image/png;base64,${result.graph.png_base64}`
+      graphContainer.replaceChildren(img)
     } else {
-      const detail =
-        'reason' in result.graph && typeof result.graph.reason === 'string'
-          ? result.graph.reason
-          : result.graph.status
+      const detail = result.graph.reason
       graphContainer.textContent = `Gráfica no disponible (${detail}).`
-    }
-
-    if (study === null) {
-      return
     }
 
     if (!outcome.canRenderSegmentation) {
       study.maskVolumeOrPlane = null
       study.boundaryPlane2D = null
-      viewer3d.setMesh(null)
+      viewer3d?.setMesh(null)
       refreshViewerFrame(false)
       return
     }
 
-    const snapshot = toRunSnapshot(result)
     if (isReconstructed2D(snapshot)) {
       study.maskVolumeOrPlane = expandRoiMask2D(
         snapshot.reconstruction.mask,
@@ -515,7 +671,7 @@ function bootstrapApp(): void {
         snapshot.geometry.work_shape,
         snapshot.roi,
       )
-      viewer3d.setMesh(null)
+      viewer3d?.setMesh(null)
       refreshViewerFrame(false)
       return
     }
@@ -529,11 +685,10 @@ function bootstrapApp(): void {
       study.boundaryPlane2D = null
       refreshViewerFrame(false)
       if (result.mesh.status === 'OK' || result.mesh.status === 'PARTIAL') {
-        viewer3d.setMesh({
-          vertices: result.mesh.vertices,
-          faces: result.mesh.faces,
-        })
-        viewer3d.resize()
+        const viewer = ensureMeshViewer()
+        viewer?.setMesh({ vertices: result.mesh.vertices, faces: result.mesh.faces })
+        if (viewer === null) setBanner(`${outcome.headline}. WebGL no disponible.`, 'warning')
+        viewer3d?.resize()
         if (result.mesh.status === 'PARTIAL') {
           setBanner(
             `${outcome.headline}. Superficie parcial: la region toca el limite de la ROI.`,
@@ -541,7 +696,7 @@ function bootstrapApp(): void {
           )
         }
       } else {
-        viewer3d.setMesh(null)
+        viewer3d?.setMesh(null)
       }
     }
   }
@@ -561,7 +716,14 @@ function bootstrapApp(): void {
   // Herramientas de puntero
   appRoot.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const nextTool = btn.dataset.tool as ViewerPointerMode
+      const nextTool = btn.dataset.tool
+      if (
+        nextTool !== 'pan' &&
+        nextTool !== 'roi' &&
+        nextTool !== 'seed_fg' &&
+        nextTool !== 'seed_bg'
+      )
+        return
       pointerMode = nextTool
       viewer2d.setPointerMode(nextTool)
       appRoot
@@ -578,6 +740,8 @@ function bootstrapApp(): void {
     if (study === null) {
       return
     }
+    if (isBusy) return
+    invalidateResultVisuals()
     if (study.mode === '2d') {
       seedStore.undoLast2D()
     } else {
@@ -587,12 +751,14 @@ function bootstrapApp(): void {
   })
 
   mustGetElement<HTMLButtonElement>(appRoot, '#nv-clear-sel-btn').addEventListener('click', () => {
+    if (isBusy) return
+    invalidateResultVisuals()
     roiStore.clear()
     seedStore.clearAll()
     if (study !== null) {
       study.maskVolumeOrPlane = null
       study.boundaryPlane2D = null
-      viewer3d.setMesh(null)
+      viewer3d?.setMesh(null)
       refreshViewerFrame(false)
     }
     syncAnnotationsAndSummary()
@@ -617,23 +783,29 @@ function bootstrapApp(): void {
   // Carga de archivo y previsualización en capa_2_control
   imageInput.addEventListener('change', () => {
     const file = imageInput.files?.[0]
+    imageInput.value = ''
     if (file === undefined) {
       return
     }
     const mode: InputMode =
       file.name.toLowerCase().endsWith('.nii') || file.name.toLowerCase().endsWith('.nii.gz')
         ? '3d'
-        : (modeSelect.value as InputMode)
+        : '2d'
     modeSelect.value = mode
 
     const { token, signal } = executionGuard.begin()
     isBusy = true
     study = null
+    displayedRunId = null
+    refEvidence.value = ''
+    refConfirmed.checked = false
+    refAuthorized.checked = false
+    refInput.value = ''
     roiStore.clear()
     seedStore.clearAll()
     comparisonStore.clear()
     renderComparisonTable()
-    viewer3d.setMesh(null)
+    viewer3d?.setMesh(null)
     refreshViewerFrame(true)
     syncAnnotationsAndSummary()
     graphContainer.textContent = 'Grafica no disponible.'
@@ -653,17 +825,17 @@ function bootstrapApp(): void {
         seedStore.clearAll()
         comparisonStore.clear()
         renderComparisonTable()
-        viewer3d.setMesh(null)
+        viewer3d?.setMesh(null)
 
         const decodedView = decodeArrayDTO(preview.view)
         if (preview.geometry.mode === '2d') {
-          const [height, width] = preview.view.shape
+          const [height, width] = preview.geometry.work_shape
           study = {
             file,
             mode: '2d',
             preview,
-            width: width ?? 1,
-            height: height ?? 1,
+            width,
+            height,
             depth: 1,
             viewVolumeOrPlane: decodedView,
             activeSliceK: 0,
@@ -700,7 +872,7 @@ function bootstrapApp(): void {
         }
 
         viewer2d.resize()
-        viewer3d.resize()
+        viewer3d?.resize()
         refreshViewerFrame(true)
         syncAnnotationsAndSummary()
         setBanner(
@@ -741,11 +913,20 @@ function bootstrapApp(): void {
     if (study === null || study.mode !== '3d') {
       return
     }
-    const updated = roiStore.updateRoi3DSliceRange(
-      Number(kMinInput.value),
-      Number(kMaxInput.value),
-      study.depth,
-    )
+    if (isBusy) return
+    const min = kMinInput.valueAsNumber,
+      max = kMaxInput.valueAsNumber
+    if (!validKRange(min, max, study.depth)) {
+      setBanner('Rango k inválido: use enteros y k_min < k_max.', 'warning')
+      const roi = roiStore.getRoi3D()
+      if (roi !== null) {
+        kMinInput.value = String(roi.k_min)
+        kMaxInput.value = String(roi.k_max)
+      }
+      return
+    }
+    invalidateResultVisuals()
+    const updated = roiStore.updateRoi3DSliceRange(min, max, study.depth)
     if (updated !== null) {
       seedStore.pruneToRoi3D(updated)
       syncAnnotationsAndSummary()
@@ -753,6 +934,36 @@ function bootstrapApp(): void {
   }
   kMinInput.addEventListener('change', handleKRangeChange)
   kMaxInput.addEventListener('change', handleKRangeChange)
+
+  modeSelect.addEventListener('change', () => {
+    executionGuard.cancelCurrent()
+    isBusy = false
+    study = null
+    displayedRunId = null
+    imageInput.value = ''
+    refInput.value = ''
+    refEvidence.value = ''
+    refConfirmed.checked = false
+    refAuthorized.checked = false
+    roiStore.clear()
+    seedStore.clearAll()
+    comparisonStore.clear()
+    viewer3d?.setMesh(null)
+    controls3dBox.hidden = true
+    box3d.hidden = true
+    viewportsGrid.classList.remove('dual')
+    refreshViewerFrame(true)
+    renderComparisonTable()
+    syncAnnotationsAndSummary()
+    graphContainer.textContent = 'Gráfica no disponible.'
+    setBanner('Cargue un archivo de la modalidad seleccionada.')
+  })
+  for (const name of ['beta', 'threshold', 'omega', 'rtol', 'atol', 'maxiter']) {
+    mustGetElement<HTMLInputElement>(appRoot, `#nv-${name}-input`).addEventListener(
+      'input',
+      invalidateResultVisuals,
+    )
+  }
 
   // Ejecución de segmentación SOR
   runBtn.addEventListener('click', () => {
@@ -800,6 +1011,7 @@ function bootstrapApp(): void {
       return
     }
 
+    invalidateResultVisuals()
     const { token, signal } = executionGuard.begin()
     isBusy = true
     syncAnnotationsAndSummary()
@@ -820,9 +1032,14 @@ function bootstrapApp(): void {
           throw new Error('Respuesta incompatible con la ejecucion solicitada')
         }
         const snapshot = toRunSnapshot(result)
+        try {
+          applyResultVisuals(result)
+        } catch (err) {
+          invalidateResultVisuals()
+          throw err
+        }
         comparisonStore.recordRun(result, snapshot)
         renderComparisonTable()
-        applyResultVisuals(result)
       })
       .catch((err: unknown) => {
         if (!executionGuard.isLatest(token)) {
@@ -848,7 +1065,8 @@ function bootstrapApp(): void {
 
   // Selección de fila en tabla comparativa
   runsTbody.addEventListener('click', (evt) => {
-    const row = (evt.target as HTMLElement).closest<HTMLTableRowElement>('tr[data-run-id]')
+    if (isBusy || !(evt.target instanceof Element)) return
+    const row = evt.target.closest<HTMLTableRowElement>('tr[data-run-id]')
     const runId = row?.dataset.runId
     if (runId === undefined) {
       return
@@ -856,119 +1074,178 @@ function bootstrapApp(): void {
     const selected = comparisonStore.selectRun(runId)
     if (selected !== null) {
       renderComparisonTable()
-      applyResultVisuals(selected.result)
+      try {
+        applyResultVisuals(selected.result)
+      } catch {
+        invalidateResultVisuals()
+        setBanner('Resultado incompatible con el visor.', 'error')
+      }
     }
   })
 
   // Exportación CSV y PNG
+  const finishOperation = (token: number): void => {
+    executionGuard.finish(token)
+    if (executionGuard.isLatest(token)) {
+      isBusy = false
+      syncAnnotationsAndSummary()
+    }
+  }
+
+  const reportError = (err: unknown, fallback: string): void => {
+    const msg =
+      err instanceof NeuroVisionApiError
+        ? `[${err.code}] ${err.message}`
+        : err instanceof Error
+          ? err.message
+          : fallback
+    setBanner(msg, 'error')
+  }
+
   const downloadExport = (
     exportRequest: Parameters<NeuroVisionClient['exportResult']>[0],
   ): void => {
+    if (isBusy || study === null || study.preview.input_id !== exportRequest.snapshot.input_id)
+      return
+    const file = exportRequest.export_kind === 'processed_png' ? study.file : undefined
+    const { token, signal } = executionGuard.begin()
+    isBusy = true
+    syncAnnotationsAndSummary()
     void client
-      .exportResult(exportRequest, study?.file)
+      .exportResult(exportRequest, file, signal)
       .then((exported) => {
+        if (!executionGuard.isLatest(token)) return
         const url = URL.createObjectURL(exported.blob)
         const anchor = document.createElement('a')
         anchor.href = url
         anchor.download = exported.filename
+        document.body.append(anchor)
         anchor.click()
-        URL.revokeObjectURL(url)
+        anchor.remove()
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+        setBanner('Exportación preparada para descargar.', 'success')
       })
       .catch((err: unknown) => {
-        const msg =
-          err instanceof NeuroVisionApiError
-            ? `[${err.code}] ${err.message}`
-            : 'No se pudo exportar el archivo.'
-        setBanner(msg, 'error')
+        if (executionGuard.isLatest(token)) reportError(err, 'No se pudo exportar.')
       })
+      .finally(() => finishOperation(token))
   }
 
   exportCsvBtn.addEventListener('click', () => {
     const selected = comparisonStore.getSelectedEntry()
-    if (selected === null) {
-      return
-    }
+    if (selected === null || exportCsvBtn.disabled) return
     downloadExport({
       contract_version: '2',
       export_kind: 'numeric_csv',
       snapshot: selected.snapshot,
+      ...(selected.metrics === null ? {} : { metrics: selected.metrics }),
     })
   })
 
   exportPngBtn.addEventListener('click', () => {
     const selected = comparisonStore.getSelectedEntry()
-    if (selected === null) {
-      return
-    }
+    if (selected === null || study === null || exportPngBtn.disabled) return
     if (isReconstructed2D(selected.snapshot)) {
       downloadExport({
         contract_version: '2',
         export_kind: 'processed_png',
         snapshot: selected.snapshot,
       })
-      return
-    }
-    if (isReconstructed3D(selected.snapshot)) {
+    } else if (isReconstructed3D(selected.snapshot)) {
+      const k = study.activeSliceK
+      if (k < selected.snapshot.roi.k_min || k >= selected.snapshot.roi.k_max) return
       downloadExport({
         contract_version: '2',
         export_kind: 'processed_png',
         snapshot: selected.snapshot,
-        slice_index: study?.activeSliceK ?? 0,
+        slice_index: k,
       })
-      return
     }
-    setBanner('Solo se puede exportar PNG de una ejecución con reconstrucción OK.', 'warning')
   })
 
-  // Evaluación con máscara de referencia
   refInput.addEventListener('change', () => {
-    const refFile = refInput.files?.[0]
+    const reference = refInput.files?.[0]
+    refInput.value = ''
     const selected = comparisonStore.getSelectedEntry()
-    if (refFile === undefined || selected === null || study === null) {
+    const loaded = study
+    if (
+      reference === undefined ||
+      selected === null ||
+      loaded === null ||
+      isBusy ||
+      refInput.disabled
+    )
       return
-    }
-
-    let evalRequest: Parameters<NeuroVisionClient['evaluate']>[2]
-    if (isReconstructed2D(selected.snapshot)) {
-      evalRequest = {
-        contract_version: '2',
-        reference_association: refFile.name,
-        snapshot: selected.snapshot,
-        reference_policy: 'BRISC_BIN_128',
-      }
-    } else if (isReconstructed3D(selected.snapshot)) {
-      evalRequest = {
-        contract_version: '2',
-        reference_association: refFile.name,
-        snapshot: selected.snapshot,
-        reference_policy: 'ITKSNAP_LABEL_2',
-      }
-    } else {
+    const evidence = refEvidence.value
+    if (
+      (evidence !== 'manifest' && evidence !== 'documented_pair') ||
+      !refConfirmed.checked ||
+      !refAuthorized.checked
+    ) {
       setBanner(
-        'Seleccione una ejecución convergente con reconstrucción OK para evaluar.',
+        'Confirme la correspondencia documentada y el uso autorizado antes de evaluar.',
         'warning',
       )
       return
     }
-
-    void client
-      .evaluate(study.file, refFile, evalRequest)
-      .then((metrics) => {
-        comparisonStore.attachMetrics(selected.runId, metrics)
-        metricsOutput.textContent = `Métricas (ejecución #${selected.index}): ${JSON.stringify(metrics)}`
-      })
+    if (reference.size > 1024 ** 2 || reference.size === 0) {
+      setBanner('Referencia fuera del presupuesto de archivo del piloto (1 MiB).', 'warning')
+      return
+    }
+    const snapshot = selected.snapshot
+    refConfirmed.checked = false
+    refAuthorized.checked = false
+    const { token, signal } = executionGuard.begin()
+    isBusy = true
+    syncAnnotationsAndSummary()
+    void (async () => {
+      const bytes = await reference.arrayBuffer()
+      const hash = await crypto.subtle.digest('SHA-256', bytes)
+      const referenceId = Array.from(new Uint8Array(hash), (b) =>
+        b.toString(16).padStart(2, '0'),
+      ).join('')
+      if (!executionGuard.isLatest(token)) return
+      const association: Parameters<NeuroVisionClient['evaluate']>[2]['association'] = {
+        input_id: snapshot.input_id,
+        reference_id: referenceId,
+        evidence,
+        confirmed: true as const,
+        authorized_use: true as const,
+      }
+      let request: Parameters<NeuroVisionClient['evaluate']>[2]
+      if (isReconstructed2D(snapshot))
+        request = {
+          contract_version: '2',
+          snapshot,
+          reference_policy: 'BRISC_BIN_128',
+          association,
+        }
+      else if (isReconstructed3D(snapshot))
+        request = {
+          contract_version: '2',
+          snapshot,
+          reference_policy: 'ITKSNAP_LABEL_2',
+          association,
+        }
+      else throw new Error('Seleccione una ejecución reconstruida.')
+      const metrics = await client.evaluate(loaded.file, reference, request, signal)
+      if (!executionGuard.isLatest(token)) return
+      comparisonStore.attachMetrics(selected.runId, metrics)
+      renderMetrics()
+      setBanner('Evaluación de la ROI completada. No constituye validación clínica.', 'success')
+    })()
       .catch((err: unknown) => {
-        const msg =
-          err instanceof NeuroVisionApiError
-            ? `[${err.code}] ${err.message}`
-            : 'No se pudo evaluar la máscara de referencia.'
-        setBanner(msg, 'error')
+        if (!executionGuard.isLatest(token)) return
+        if (err instanceof NeuroVisionApiError && err.status === 404)
+          setBanner('Evaluación aún no habilitada en el backend.', 'warning')
+        else reportError(err, 'No se pudo evaluar la referencia.')
       })
+      .finally(() => finishOperation(token))
   })
 
   window.addEventListener('resize', () => {
     viewer2d.resize()
-    viewer3d.resize()
+    viewer3d?.resize()
   })
 }
 
