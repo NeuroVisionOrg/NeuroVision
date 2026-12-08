@@ -130,18 +130,22 @@ export type SolverStatus = 'CONVERGED' | 'MAX_ITERATIONS' | 'NUMERICAL_FAILURE'
 export interface EffectiveSolverConfig extends SolverParameters {
   method: SolverMethod
   initialization: 'zero'
+  stopping_threshold: number
 }
 
 export interface EffectiveModelConfig extends ModelParameters {
   connectivity: 4 | 6
   boundary_policy: 'roi_only_v1'
   weight_policy: 'intensity_exponential_v1'
+  normalization_policy: 'roi_minmax_v1'
+  probability_atol: number
 }
 
 export interface NormalizationRecord {
   minimum: number
   maximum: number
   policy: 'roi_minmax_v1'
+  constant_intensity: boolean
 }
 
 interface SolverDiagnosticBase {
@@ -201,15 +205,17 @@ export interface ErrorDTO {
 type ReconstructionNotRun = {
   status: 'NOT_RUN'
   warnings: readonly string[]
-  mask?: never
-  boundary_mask?: never
+  mask?: null
+  boundary_mask?: null
+  touches_boundary?: null
 }
 
 type ReconstructionFailed = {
   status: 'FAILED'
   warnings: readonly string[]
-  mask?: never
-  boundary_mask?: never
+  mask?: null
+  boundary_mask?: null
+  touches_boundary?: null
 }
 
 type ReconstructionOK = {
@@ -220,7 +226,7 @@ type ReconstructionOK = {
 }
 
 export type Reconstruction2D = ReconstructionOK & { boundary_mask: ArrayDTO<'uint8'> }
-export type Reconstruction3D = ReconstructionOK & { boundary_mask?: never }
+export type Reconstruction3D = ReconstructionOK & { boundary_mask?: null }
 
 export type ReconstructionDTO =
   Reconstruction2D | Reconstruction3D | ReconstructionFailed | ReconstructionNotRun
@@ -229,9 +235,12 @@ export type MeshStatus = 'OK' | 'PARTIAL' | 'UNAVAILABLE' | 'FAILED' | 'NOT_APPL
 
 type MeshWithoutData<S extends MeshStatus> = {
   status: S
-  reason?: string
-  vertices?: never
-  faces?: never
+  reason?: string | null
+  vertices?: null
+  faces?: null
+  frame?: null
+  units?: null
+  warnings?: readonly string[]
 }
 
 export type MeshDTO =
@@ -241,15 +250,15 @@ export type MeshDTO =
       faces: ArrayDTO<'uint32_le'>
       frame: 'RAS+'
       units: 'mm'
-      touches_boundary: boolean
+      reason?: null
       warnings: readonly string[]
     }
   | MeshWithoutData<'UNAVAILABLE' | 'FAILED'>
   | MeshWithoutData<'NOT_APPLICABLE' | 'NOT_RUN'>
 
 export type GraphDTO =
-  | { status: 'OK'; png_base64: string }
-  | { status: 'UNAVAILABLE' | 'FAILED'; reason: string; png_base64?: never }
+  | { status: 'OK'; png_base64: string; reason?: null }
+  | { status: 'UNAVAILABLE' | 'FAILED'; reason: string; png_base64?: null }
 
 interface RunIdentity {
   contract_version: ContractVersion
@@ -316,6 +325,7 @@ export type RunResultDTO = RunIdentity &
 export type ReferencePolicy = 'BRISC_BIN_128' | 'ITKSNAP_LABEL_2'
 
 export interface MetricsDTO {
+  contract_version: ContractVersion
   run_id: string
   mode: InputMode
   domain: 'roi'
@@ -328,11 +338,20 @@ export interface MetricsDTO {
   false_negatives: number
   dice: number | null
   iou: number | null
+  volume_mm3: number | null
+}
+
+export interface ReferenceAssociationDTO {
+  input_id: string
+  reference_id: string
+  evidence: 'manifest' | 'documented_pair'
+  confirmed: true
+  authorized_use: true
 }
 
 export type EvaluationRequest = {
   contract_version: ContractVersion
-  reference_association: string
+  association: ReferenceAssociationDTO
 } & (
   | { snapshot: ReconstructedSnapshot2D; reference_policy: 'BRISC_BIN_128' }
   | { snapshot: ReconstructedSnapshot3D; reference_policy: 'ITKSNAP_LABEL_2' }
