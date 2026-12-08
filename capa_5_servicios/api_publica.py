@@ -1,5 +1,14 @@
-"""Límite público de esta capa.
+"""Operaciones de resultados que Servicios ofrece a Control."""
 
-Pendiente: publicar operaciones cuando su contrato y sus pruebas estén listos.
-No se incluye una implementación ficticia de la funcionalidad.
-"""
+from .exportacion import exportar_imagen, exportar_numerico
+from .grafica import generar_grafica
+from .malla import generar_malla
+from .metricas import calcular_metricas
+
+__all__ = [
+    "calcular_metricas",
+    "exportar_imagen",
+    "exportar_numerico",
+    "generar_grafica",
+    "generar_malla",
+]
