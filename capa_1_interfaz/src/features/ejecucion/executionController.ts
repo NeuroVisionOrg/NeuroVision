@@ -46,8 +46,8 @@ export function validateExecutionParameters(
 ): ParameterValidationResult {
   const errors: string[] = []
 
-  if (!Number.isFinite(params.beta) || params.beta <= 0) {
-    errors.push('El parámetro de contraste β debe ser mayor que 0.')
+  if (!Number.isFinite(params.beta) || params.beta < 0) {
+    errors.push('El parámetro de contraste β debe ser no negativo.')
   }
   if (!Number.isFinite(params.threshold) || params.threshold <= 0 || params.threshold >= 1) {
     errors.push('El umbral de probabilidad debe estar estrictamente entre 0 y 1.')
@@ -55,11 +55,14 @@ export function validateExecutionParameters(
   if (!Number.isFinite(params.omega) || params.omega <= 0 || params.omega >= 2) {
     errors.push('El factor de relajación SOR (ω) debe estar en el intervalo abierto (0, 2).')
   }
-  if (!Number.isFinite(params.rtol) || params.rtol <= 0) {
-    errors.push('La tolerancia relativa (rtol) debe ser mayor que 0.')
+  if (!Number.isFinite(params.rtol) || params.rtol < 0) {
+    errors.push('La tolerancia relativa (rtol) debe ser no negativa.')
   }
-  if (!Number.isFinite(params.atol) || params.atol <= 0) {
-    errors.push('La tolerancia absoluta (atol) debe ser mayor que 0.')
+  if (!Number.isFinite(params.atol) || params.atol < 0) {
+    errors.push('La tolerancia absoluta (atol) debe ser no negativa.')
+  }
+  if (params.rtol === 0 && params.atol === 0) {
+    errors.push('Al menos una tolerancia debe ser positiva.')
   }
   if (!Number.isInteger(params.maxIterations) || params.maxIterations < 1) {
     errors.push('El máximo de iteraciones debe ser un entero mayor o igual a 1.')
@@ -198,7 +201,6 @@ export class ExecutionSequenceGuard {
 
   begin(): { token: number; signal: AbortSignal } {
     this.cancelCurrent()
-    this.activeToken += 1
     const controller = new AbortController()
     this.activeController = controller
     return { token: this.activeToken, signal: controller.signal }
@@ -209,6 +211,7 @@ export class ExecutionSequenceGuard {
   }
 
   cancelCurrent(): void {
+    this.activeToken += 1
     if (this.activeController !== null) {
       this.activeController.abort()
       this.activeController = null

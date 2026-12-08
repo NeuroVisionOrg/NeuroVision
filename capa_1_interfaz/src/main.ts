@@ -21,6 +21,7 @@ import {
   toRunSnapshot,
 } from './shared/api/neurovisionApi'
 import { decodeArrayDTO, extractAxialSliceUint8 } from './shared/geometry/arrayDecoder'
+import { expandRoiMask2D, expandRoiMask3D } from './shared/geometry/roiMaskProjection'
 import type { InputMode, PreviewDTO, RunResultDTO, Shape3D } from './shared/types/contracts'
 import './styles/base.css'
 
@@ -109,7 +110,7 @@ function bootstrapApp(): void {
             <h2>3. Modelo y Método Numérico (SOR)</h2>
             <div class="nv-form-grid">
               <label class="nv-field">
-                <span>Contraste β (> 0)</span>
+                <span>Contraste β (no negativo)</span>
                 <input id="nv-beta-input" type="number" step="5" value="${DEFAULT_EXECUTION_PARAMETERS.beta}" />
               </label>
               <label class="nv-field">
@@ -504,23 +505,41 @@ function bootstrapApp(): void {
 
     const snapshot = toRunSnapshot(result)
     if (isReconstructed2D(snapshot)) {
-      study.maskVolumeOrPlane = decodeArrayDTO(snapshot.reconstruction.mask)
-      study.boundaryPlane2D = decodeArrayDTO(snapshot.reconstruction.boundary_mask)
+      study.maskVolumeOrPlane = expandRoiMask2D(
+        snapshot.reconstruction.mask,
+        snapshot.geometry.work_shape,
+        snapshot.roi,
+      )
+      study.boundaryPlane2D = expandRoiMask2D(
+        snapshot.reconstruction.boundary_mask,
+        snapshot.geometry.work_shape,
+        snapshot.roi,
+      )
       viewer3d.setMesh(null)
       refreshViewerFrame(false)
       return
     }
 
     if (isReconstructed3D(snapshot)) {
-      study.maskVolumeOrPlane = decodeArrayDTO(snapshot.reconstruction.mask)
+      study.maskVolumeOrPlane = expandRoiMask3D(
+        snapshot.reconstruction.mask,
+        snapshot.geometry.work_shape,
+        snapshot.roi,
+      )
       study.boundaryPlane2D = null
       refreshViewerFrame(false)
-      if (result.mesh.status === 'OK') {
+      if (result.mesh.status === 'OK' || result.mesh.status === 'PARTIAL') {
         viewer3d.setMesh({
           vertices: result.mesh.vertices,
           faces: result.mesh.faces,
         })
         viewer3d.resize()
+        if (result.mesh.status === 'PARTIAL') {
+          setBanner(
+            `${outcome.headline}. Superficie parcial: la region toca el limite de la ROI.`,
+            'warning',
+          )
+        }
       } else {
         viewer3d.setMesh(null)
       }
@@ -607,11 +626,29 @@ function bootstrapApp(): void {
         : (modeSelect.value as InputMode)
     modeSelect.value = mode
 
+    const { token, signal } = executionGuard.begin()
+    isBusy = true
+    study = null
+    roiStore.clear()
+    seedStore.clearAll()
+    comparisonStore.clear()
+    renderComparisonTable()
+    viewer3d.setMesh(null)
+    refreshViewerFrame(true)
+    syncAnnotationsAndSummary()
+    graphContainer.textContent = 'Grafica no disponible.'
+    metricsOutput.textContent = 'Dice / IoU: no disponibles.'
+
     setBanner(`Cargando y normalizando ${file.name} (${mode.toUpperCase()})...`)
     void client
-      .previewInput(file, mode)
+      .previewInput(file, mode, signal)
       .then((preview) => {
-        executionGuard.cancelCurrent()
+        if (!executionGuard.isLatest(token)) {
+          return
+        }
+        if (preview.geometry.mode !== mode) {
+          throw new Error('Modalidad de previsualizacion incompatible')
+        }
         roiStore.clear()
         seedStore.clearAll()
         comparisonStore.clear()
@@ -677,7 +714,16 @@ function bootstrapApp(): void {
           err instanceof NeuroVisionApiError
             ? `[${err.code}] ${err.message}`
             : 'No se pudo previsualizar el archivo seleccionado.'
-        setBanner(msg, 'error')
+        if (executionGuard.isLatest(token)) {
+          setBanner(msg, 'error')
+        }
+      })
+      .finally(() => {
+        executionGuard.finish(token)
+        if (executionGuard.isLatest(token)) {
+          isBusy = false
+          syncAnnotationsAndSummary()
+        }
       })
   })
 
@@ -764,6 +810,14 @@ function bootstrapApp(): void {
       .then((result) => {
         if (!executionGuard.isLatest(token)) {
           return
+        }
+        if (
+          result.request_id !== request.request_id ||
+          result.input_id !== request.input_id ||
+          result.preparation_version !== request.preparation_version ||
+          result.geometry.mode !== request.mode
+        ) {
+          throw new Error('Respuesta incompatible con la ejecucion solicitada')
         }
         const snapshot = toRunSnapshot(result)
         comparisonStore.recordRun(result, snapshot)

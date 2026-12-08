@@ -181,3 +181,42 @@ describe('buildSegmentRequest2D y ExecutionSequenceGuard', () => {
     expect(guard.isLatest(second.token)).toBe(true)
   })
 })
+
+describe('regresiones R2.1', () => {
+  it('admite beta cero y una sola tolerancia positiva', () => {
+    const base = DEFAULT_EXECUTION_PARAMETERS
+
+    expect(
+      validateExecutionParameters({
+        ...base,
+        beta: 0,
+        rtol: 0,
+      }).isValid,
+    ).toBe(true)
+
+    expect(
+      validateExecutionParameters({
+        ...base,
+        atol: 0,
+      }).isValid,
+    ).toBe(true)
+
+    expect(
+      validateExecutionParameters({
+        ...base,
+        rtol: 0,
+        atol: 0,
+      }).isValid,
+    ).toBe(false)
+  })
+
+  it('invalida un token cancelado incluso sin nueva ejecucion', () => {
+    const guard = new ExecutionSequenceGuard()
+    const request = guard.begin()
+
+    guard.cancelCurrent()
+
+    expect(request.signal.aborted).toBe(true)
+    expect(guard.isLatest(request.token)).toBe(false)
+  })
+})

@@ -100,13 +100,13 @@ function isSeed3D(seed: Seed | Seed3D): seed is Seed3D {
 function isReconstruction2DOK(
   reconstruction: RunResultDTO['reconstruction'],
 ): reconstruction is Reconstruction2DOK {
-  return reconstruction.status === 'OK' && 'boundary_mask' in reconstruction
+  return reconstruction.status === 'OK' && reconstruction.boundary_mask != null
 }
 
 function isReconstruction3DOK(
   reconstruction: RunResultDTO['reconstruction'],
 ): reconstruction is Reconstruction3DOK {
-  return reconstruction.status === 'OK' && !('boundary_mask' in reconstruction)
+  return reconstruction.status === 'OK' && reconstruction.boundary_mask == null
 }
 
 /** Construye un RunSnapshotDTO limpio a partir de RunResultDTO para evaluar o exportar. */
@@ -287,7 +287,7 @@ export class NeuroVisionClient {
   ): Promise<ExportFileResponse> {
     const form = new FormData()
     form.append('request', JSON.stringify(request))
-    if (imageFile !== undefined) {
+    if (request.export_kind === 'processed_png' && imageFile !== undefined) {
       form.append('image', imageFile)
     }
 
@@ -303,6 +303,12 @@ export class NeuroVisionClient {
 
     const blob = await response.blob()
     const mediaType = response.headers.get('content-type') ?? 'application/octet-stream'
+    const expectedType = request.export_kind === 'numeric_csv' ? 'text/csv' : 'image/png'
+
+    if (blob.size === 0 || mediaType.split(';')[0]?.trim() !== expectedType) {
+      throw new Error('La respuesta de exportacion no contiene un archivo valido')
+    }
+
     const fallbackName =
       request.export_kind === 'numeric_csv'
         ? `diagnostic-${request.snapshot.run_id}.csv`

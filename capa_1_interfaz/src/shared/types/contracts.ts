@@ -201,15 +201,17 @@ export interface ErrorDTO {
 type ReconstructionNotRun = {
   status: 'NOT_RUN'
   warnings: readonly string[]
-  mask?: never
-  boundary_mask?: never
+  mask?: null
+  boundary_mask?: null
+  touches_boundary?: null
 }
 
 type ReconstructionFailed = {
   status: 'FAILED'
   warnings: readonly string[]
-  mask?: never
-  boundary_mask?: never
+  mask?: null
+  boundary_mask?: null
+  touches_boundary?: null
 }
 
 type ReconstructionOK = {
@@ -220,7 +222,7 @@ type ReconstructionOK = {
 }
 
 export type Reconstruction2D = ReconstructionOK & { boundary_mask: ArrayDTO<'uint8'> }
-export type Reconstruction3D = ReconstructionOK & { boundary_mask?: never }
+export type Reconstruction3D = ReconstructionOK & { boundary_mask?: null }
 
 export type ReconstructionDTO =
   Reconstruction2D | Reconstruction3D | ReconstructionFailed | ReconstructionNotRun
