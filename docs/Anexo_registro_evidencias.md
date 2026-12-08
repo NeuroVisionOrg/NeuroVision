@@ -347,3 +347,53 @@ no autoriza casos reales ni garantiza convergencia, latencia o RAM total.
 El [protocolo de aceptación](Anexo_protocolo_aceptacion.md) concreta los
 recorridos, fallos y puertas que deben producir estas evidencias. Prepararlo
 no modifica los estados registrados ni acredita una nueva ejecución.
+
+## Evidencia de composición real — 8 de diciembre de 2026
+
+Base: `4cdc9b168fcf7503358a9dc26293f01f908964e7`.
+
+### Integración de capas especializadas
+
+- PR #19 de Servicios y PR #15 de Métodos Numéricos integrados.
+- Auditoría R3 del solver: 192 pruebas focalizadas y 10 comprobaciones
+  independientes aprobadas.
+- Candidato del PR #15: 1740 pruebas automatizadas y cuatro escenarios
+  sintéticos de backend real aprobados.
+
+### Composición del punto de entrada ASGI
+
+- Composición de main.py: 29 pruebas focalizadas aprobadas.
+- Import Linter: cinco contratos conservados.
+- mypy: 73 archivos fuente sin errores.
+- Arranque local de Uvicorn y publicación de OpenAPI comprobados.
+- Nuevas pruebas permanentes en `test_composicion_piloto.py`.
+
+### Verificación mediante conexión HTTP real
+
+Servidor local: `127.0.0.1:8000`.
+
+| Comprobación | Resultado |
+|---|---|
+| Health HTTP | 200 OK |
+| Cache-Control | no-store |
+| Segmentación 2D | CONVERGED |
+| Barridos SOR 2D | 18 |
+| Residuo final 2D | 2.9103830456733704e-11 |
+| Segmentación 3D | CONVERGED |
+| Barridos SOR 3D | 1 |
+| Residuo final 3D | 0.0 |
+| Máscaras sintéticas esperadas | Coincidencia exacta |
+| Gráficas | Aprobadas |
+| Malla parcial 3D | Aprobada |
+| Exportación CSV | Aprobada en ambos modos |
+| Exportación PNG | Aprobada en ambos modos |
+| Evaluación de referencias | Deshabilitada, HTTP 404 esperado |
+
+La prueba se ejecutó mediante HTTPX contra Uvicorn, sin sustituir
+Traducción, Métodos Numéricos ni Servicios por dobles.
+
+La evidencia acredita el flujo sintético de segmentación y exportación
+en ambos modos. No acredita evaluación con referencias reales,
+integración de Interfaz, calidad clínica ni rendimiento a gran escala.
+
+El CI oficial de esta nueva composición permanece pendiente.

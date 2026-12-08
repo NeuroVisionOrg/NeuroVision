@@ -134,3 +134,15 @@ La rama local de alineación se creó correctamente desde `3f9d65c`, según la s
 
 - Se registra el perfil explícito y la evidencia de compatibilidad en [Anexo_configuracion_piloto.md](../Anexo_configuracion_piloto.md). Los valores son provisionales para ensayos sintéticos, no límites definitivos de producción ni una nueva decisión del docente. No se han medido todavía PF-01/02/03 ni acreditado la composición productiva.
 - La actualización traslada las decisiones confirmadas en el registro de Fuentes del proyecto v1.1; no cambia los responsables ni las fuentes originales. La incorporación al repositorio se somete a revisión y CI del PR correspondiente.
+
+## Propuesta de composicion real del piloto (8 de diciembre de 2026)
+
+- Integrar en main.py las API publicas de Traduccion, Metodos y Servicios.
+- Conservar create_app como fabrica inyectable y el perfil sintetico existente.
+- Activar health, previsualizacion, segmentacion y exportacion CSV/PNG.
+- No activar evaluacion hasta integrar la preparacion real de referencias.
+- Proponer probability_atol=0 por la correspondencia exacta de reconstruccion.
+- Usar 1e-5 mm para cotejo geometrico y transporte de mallas en el piloto.
+- No modificar el modelo matematico ni las tolerancias solicitadas a SOR.
+- Valores provisionales sujetos a pruebas y revision del PR.
+- No autorizar todavia cargas medicas reales ni despliegue publico.

@@ -2,7 +2,7 @@
 
 **Prototipo académico, no clínico.** Aplicación web educativa para segmentación asistida de regiones tumorales en resonancias magnéticas cerebrales de intensidad escalar. El objetivo es formular sistemas lineales dispersos mediante Random Walker binario y resolverlos con una única implementación propia de sobrerrelajación sucesiva (SOR).
 
-**Estado:** infraestructura de desarrollo validada en los PR #1 y #2; diseño inicial actualizado al alcance 2D/3D. La integración de funcionalidades sigue pendiente. Los avances en ramas de tarea no son funcionalidades aprobadas de `develop`. Consultar el [anexo de reconciliación H1](docs/Anexo_reconciliacion_H1.md).
+**Estado:** núcleo de segmentación 2D/3D integrado. El piloto local conecta las implementaciones reales de Traducción, Métodos Numéricos y Servicios. Evaluación de referencias e integración de Interfaz todavía pendientes.
 
 ## Alcance
 
@@ -49,10 +49,14 @@ En Linux/macOS, usar `python3.13 -m venv .venv` y `source .venv/bin/activate`. V
 ## Ejecutar la base actual
 
 ```bash
-uvicorn main:app --reload
+python -m uvicorn main:app --host 127.0.0.1 --port 8000
 ```
 
-La ruta implementada de disponibilidad es `GET /api/v1/health`, que devuelve `{"service":"neurovision","status":"ok"}`. No demuestra segmentación funcional. Las operaciones de segmentación y demás DTO se especifican en [contratos.md](docs/contratos.md).
+El piloto publica las rutas de health, previsualización, segmentación y exportación CSV/PNG. La ruta de evaluación permanece deshabilitada hasta integrar la preparación real de referencias.
+
+Consultar la documentación interactiva en http://127.0.0.1:8000/docs.
+
+Ejecutar localmente con datos sintéticos y los límites del perfil piloto. No utilizar como aplicación clínica ni asumir admisión de resonancias completas.
 
 En otra terminal, desde la raíz:
 
