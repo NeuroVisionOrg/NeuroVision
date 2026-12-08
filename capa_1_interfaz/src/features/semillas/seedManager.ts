@@ -92,9 +92,25 @@ export function projectSeeds3DToSlice(seeds3D: readonly Seed3D[], sliceIndex: nu
   return visible
 }
 
+interface SeedEdit<T> {
+  readonly next: T
+  readonly previous: T | null
+}
+
+function undoEdit<T>(seeds: T[], history: SeedEdit<T>[]): void {
+  const edit = history.pop()
+  if (edit === undefined) return
+  const index = seeds.indexOf(edit.next)
+  if (index < 0) return
+  if (edit.previous === null) seeds.splice(index, 1)
+  else seeds[index] = edit.previous
+}
+
 export class SeedStore {
   private seeds2D: Seed[] = []
   private seeds3D: Seed3D[] = []
+  private history2D: SeedEdit<Seed>[] = []
+  private history3D: SeedEdit<Seed3D>[] = []
 
   getSeeds2D(): readonly Seed[] {
     return this.seeds2D
@@ -113,11 +129,11 @@ export class SeedStore {
     }
     const existingIndex = this.seeds2D.findIndex((item) => item.x === x && item.y === y)
     const nextSeed: Seed = { x, y, label }
-    if (existingIndex >= 0) {
-      this.seeds2D[existingIndex] = nextSeed
-    } else {
-      this.seeds2D.push(nextSeed)
-    }
+    const previous = this.seeds2D[existingIndex] ?? null
+    if (previous?.label === label) return { accepted: true, reason: 'OK' }
+    this.history2D.push({ next: nextSeed, previous })
+    if (existingIndex >= 0) this.seeds2D[existingIndex] = nextSeed
+    else this.seeds2D.push(nextSeed)
     return { accepted: true, reason: 'OK' }
   }
 
@@ -138,11 +154,11 @@ export class SeedStore {
       (item) => item.i === i && item.j === j && item.k === k,
     )
     const nextSeed: Seed3D = { i, j, k, label }
-    if (existingIndex >= 0) {
-      this.seeds3D[existingIndex] = nextSeed
-    } else {
-      this.seeds3D.push(nextSeed)
-    }
+    const previous = this.seeds3D[existingIndex] ?? null
+    if (previous?.label === label) return { accepted: true, reason: 'OK' }
+    this.history3D.push({ next: nextSeed, previous })
+    if (existingIndex >= 0) this.seeds3D[existingIndex] = nextSeed
+    else this.seeds3D.push(nextSeed)
     return { accepted: true, reason: 'OK' }
   }
 
@@ -150,10 +166,12 @@ export class SeedStore {
     if (roi === null) {
       const removed = this.seeds2D.length
       this.seeds2D = []
+      this.history2D = []
       return removed
     }
     const before = this.seeds2D.length
     this.seeds2D = this.seeds2D.filter((seed) => inside2D(seed.x, seed.y, roi))
+    this.history2D = this.history2D.filter(({ next }) => inside2D(next.x, next.y, roi))
     return before - this.seeds2D.length
   }
 
@@ -161,23 +179,27 @@ export class SeedStore {
     if (roi === null) {
       const removed = this.seeds3D.length
       this.seeds3D = []
+      this.history3D = []
       return removed
     }
     const before = this.seeds3D.length
     this.seeds3D = this.seeds3D.filter((seed) => inside3D(seed.i, seed.j, seed.k, roi))
+    this.history3D = this.history3D.filter(({ next }) => inside3D(next.i, next.j, next.k, roi))
     return before - this.seeds3D.length
   }
 
   undoLast2D(): void {
-    this.seeds2D.pop()
+    undoEdit(this.seeds2D, this.history2D)
   }
 
   undoLast3D(): void {
-    this.seeds3D.pop()
+    undoEdit(this.seeds3D, this.history3D)
   }
 
   clearAll(): void {
     this.seeds2D = []
     this.seeds3D = []
+    this.history2D = []
+    this.history3D = []
   }
 }

@@ -6,9 +6,12 @@ import {
   DEFAULT_EXECUTION_PARAMETERS,
   ExecutionSequenceGuard,
   buildSegmentRequest2D,
+  inputCompatibilityMessage,
   interpretRunOutcome,
   validateExecutionParameters,
 } from './executionController'
+
+const TEST_PARAMETERS = { ...DEFAULT_EXECUTION_PARAMETERS, beta: 0, omega: 1.2 }
 
 function makeSampleResult(
   solverStatus: RunResultDTO['solver']['status'],
@@ -133,17 +136,11 @@ function makeSampleResult(
 }
 
 describe('validateExecutionParameters', () => {
-  it('valida parámetros por defecto y rechaza ω fuera de (0, 2)', () => {
-    expect(validateExecutionParameters(DEFAULT_EXECUTION_PARAMETERS).isValid).toBe(true)
-    expect(validateExecutionParameters({ ...DEFAULT_EXECUTION_PARAMETERS, omega: 0 }).isValid).toBe(
-      false,
-    )
-    expect(validateExecutionParameters({ ...DEFAULT_EXECUTION_PARAMETERS, omega: 2 }).isValid).toBe(
-      false,
-    )
-    expect(validateExecutionParameters({ ...DEFAULT_EXECUTION_PARAMETERS, beta: -5 }).isValid).toBe(
-      false,
-    )
+  it('valida parámetros explícitos y rechaza ω fuera de (0, 2)', () => {
+    expect(validateExecutionParameters(TEST_PARAMETERS).isValid).toBe(true)
+    expect(validateExecutionParameters({ ...TEST_PARAMETERS, omega: 0 }).isValid).toBe(false)
+    expect(validateExecutionParameters({ ...TEST_PARAMETERS, omega: 2 }).isValid).toBe(false)
+    expect(validateExecutionParameters({ ...TEST_PARAMETERS, beta: -5 }).isValid).toBe(false)
   })
 })
 
@@ -175,11 +172,11 @@ describe('buildSegmentRequest2D y ExecutionSequenceGuard', () => {
         { x: 2, y: 2, label: 'foreground' },
         { x: 6, y: 6, label: 'background' },
       ],
-      DEFAULT_EXECUTION_PARAMETERS,
+      TEST_PARAMETERS,
     )
     expect(req.contract_version).toBe('2')
     expect(req.work_shape).toEqual([8, 8])
-    expect(req.solver.omega).toBe(DEFAULT_EXECUTION_PARAMETERS.omega)
+    expect(req.solver.omega).toBe(TEST_PARAMETERS.omega)
 
     const guard = new ExecutionSequenceGuard()
     const first = guard.begin()
@@ -192,7 +189,7 @@ describe('buildSegmentRequest2D y ExecutionSequenceGuard', () => {
 
 describe('regresiones R2.1', () => {
   it('admite beta cero y una sola tolerancia positiva', () => {
-    const base = DEFAULT_EXECUTION_PARAMETERS
+    const base = TEST_PARAMETERS
 
     expect(
       validateExecutionParameters({
@@ -226,5 +223,26 @@ describe('regresiones R2.1', () => {
 
     expect(request.signal.aborted).toBe(true)
     expect(guard.isLatest(request.token)).toBe(false)
+  })
+})
+
+describe('regresiones R2.4 de admisión y parámetros', () => {
+  it('no define beta ni omega automáticamente y mantiene el máximo provisional', () => {
+    expect(DEFAULT_EXECUTION_PARAMETERS).not.toHaveProperty('beta')
+    expect(DEFAULT_EXECUTION_PARAMETERS).not.toHaveProperty('omega')
+    expect(DEFAULT_EXECUTION_PARAMETERS.maxIterations).toBe(2000)
+    expect(validateExecutionParameters({ ...TEST_PARAMETERS, beta: NaN }).isValid).toBe(false)
+    expect(validateExecutionParameters({ ...TEST_PARAMETERS, omega: NaN }).isValid).toBe(false)
+  })
+  it('respeta 3D y explica cómo cargar un corte JPG en 2D', () => {
+    expect(inputCompatibilityMessage('3d', 'corte.JPG')).toContain('Seleccione 2D')
+    expect(inputCompatibilityMessage('3d', 'volumen.NII.GZ')).toBeNull()
+    expect(inputCompatibilityMessage('3d', 'volumen.nii')).toBeNull()
+  })
+  it('respeta 2D y rechaza volúmenes y extensiones no admitidas', () => {
+    expect(inputCompatibilityMessage('2d', 'volumen.nii')).toContain('Seleccione 3D')
+    expect(inputCompatibilityMessage('2d', 'corte.PNG')).toBeNull()
+    expect(inputCompatibilityMessage('2d', 'corte.jpeg')).toBeNull()
+    expect(inputCompatibilityMessage('2d', 'corte.png.exe')).not.toBeNull()
   })
 })

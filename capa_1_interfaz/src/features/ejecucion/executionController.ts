@@ -32,13 +32,29 @@ export interface RunOutcomeSummary {
   readonly reconstructionStatus: RunResultDTO['reconstruction']['status']
 }
 
-export const DEFAULT_EXECUTION_PARAMETERS: ExecutionParameters = {
-  beta: 90,
+// Beta y omega son elecciones explícitas; no se fijan defaults de producción.
+export const DEFAULT_EXECUTION_PARAMETERS: Omit<ExecutionParameters, 'beta' | 'omega'> = {
   threshold: 0.5,
-  omega: 1.4,
   rtol: 1e-6,
   atol: 1e-10,
-  maxIterations: 500,
+  maxIterations: 2000,
+}
+
+export function inputCompatibilityMessage(mode: '2d' | '3d', filename: string): string | null {
+  const name = filename.toLowerCase()
+  const nifti = name.endsWith('.nii') || name.endsWith('.nii.gz')
+  const image = /\.(png|jpe?g)$/.test(name)
+  if (mode === '3d' && !nifti) {
+    return image
+      ? 'Archivo incompatible con 3D. Seleccione 2D y vuelva a cargar el corte; no es un volumen anatómico.'
+      : 'Para 3D seleccione un volumen NIfTI (.nii o .nii.gz).'
+  }
+  if (mode === '2d' && !image) {
+    return nifti
+      ? 'Archivo incompatible con 2D. Seleccione 3D y vuelva a cargar el volumen NIfTI.'
+      : 'Para 2D seleccione un archivo PNG o JPEG.'
+  }
+  return null
 }
 
 export function validateExecutionParameters(

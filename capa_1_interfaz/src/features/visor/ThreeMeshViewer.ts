@@ -42,6 +42,8 @@ export class ThreeMeshViewer {
   private readonly renderer: THREE.WebGLRenderer
   private readonly meshGroup: THREE.Group
 
+  private readonly listeners = new AbortController()
+  private destroyed = false
   private currentMesh: THREE.Mesh | null = null
   private animationFrameId: number | null = null
   private isDragging = false
@@ -49,7 +51,10 @@ export class ThreeMeshViewer {
   private cameraRadius = 120
   private spherical = { theta: 0.7, phi: 1.1 }
 
-  constructor(container: HTMLElement) {
+  constructor(
+    container: HTMLElement,
+    private readonly onRenderFailure: () => void = () => {},
+  ) {
     this.container = container
     const width = Math.max(320, container.clientWidth || 480)
     const height = Math.max(240, container.clientHeight || 360)
@@ -78,6 +83,13 @@ export class ThreeMeshViewer {
     this.scene.add(this.meshGroup)
 
     this.bindInteraction()
+    this.renderer.domElement.addEventListener(
+      'webglcontextlost',
+      () => {
+        if (!this.destroyed) this.onRenderFailure()
+      },
+      { signal: this.listeners.signal },
+    )
     this.updateCameraPosition()
     this.startLoop()
   }
@@ -131,11 +143,22 @@ export class ThreeMeshViewer {
   }
 
   destroy(): void {
+    if (this.destroyed) return
+    this.destroyed = true
+    this.listeners.abort()
     if (this.animationFrameId !== null) {
       cancelAnimationFrame(this.animationFrameId)
+      this.animationFrameId = null
     }
-    this.clearMesh()
-    this.renderer.dispose()
+    try {
+      this.clearMesh()
+    } finally {
+      try {
+        this.renderer.dispose()
+      } finally {
+        this.renderer.domElement.remove()
+      }
+    }
   }
 
   private updateCameraPosition(): void {
@@ -150,27 +173,38 @@ export class ThreeMeshViewer {
 
   private bindInteraction(): void {
     const dom = this.renderer.domElement
-    dom.addEventListener('mousedown', (evt) => {
-      this.isDragging = true
-      this.lastPointer = { x: evt.clientX, y: evt.clientY }
-    })
-
-    window.addEventListener('mousemove', (evt) => {
-      if (!this.isDragging) {
-        return
-      }
-      const dx = evt.clientX - this.lastPointer.x
-      const dy = evt.clientY - this.lastPointer.y
-      this.lastPointer = { x: evt.clientX, y: evt.clientY }
-      this.spherical.theta -= dx * 0.01
-      this.spherical.phi = Math.max(0.15, Math.min(Math.PI - 0.15, this.spherical.phi - dy * 0.01))
-      this.updateCameraPosition()
-    })
-
-    window.addEventListener('mouseup', () => {
-      this.isDragging = false
-    })
-
+    const signal = this.listeners.signal
+    dom.addEventListener(
+      'mousedown',
+      (evt) => {
+        this.isDragging = true
+        this.lastPointer = { x: evt.clientX, y: evt.clientY }
+      },
+      { signal },
+    )
+    window.addEventListener(
+      'mousemove',
+      (evt) => {
+        if (!this.isDragging) return
+        const dx = evt.clientX - this.lastPointer.x
+        const dy = evt.clientY - this.lastPointer.y
+        this.lastPointer = { x: evt.clientX, y: evt.clientY }
+        this.spherical.theta -= dx * 0.01
+        this.spherical.phi = Math.max(
+          0.15,
+          Math.min(Math.PI - 0.15, this.spherical.phi - dy * 0.01),
+        )
+        this.updateCameraPosition()
+      },
+      { signal },
+    )
+    window.addEventListener(
+      'mouseup',
+      () => {
+        this.isDragging = false
+      },
+      { signal },
+    )
     dom.addEventListener(
       'wheel',
       (evt) => {
@@ -179,15 +213,21 @@ export class ThreeMeshViewer {
         this.cameraRadius = Math.max(10, Math.min(2000, this.cameraRadius * factor))
         this.updateCameraPosition()
       },
-      { passive: false },
+      { passive: false, signal },
     )
   }
 
   private startLoop(): void {
     const renderFrame = (): void => {
-      this.renderer.render(this.scene, this.camera)
-      this.animationFrameId = requestAnimationFrame(renderFrame)
+      this.animationFrameId = null
+      if (this.destroyed) return
+      try {
+        this.renderer.render(this.scene, this.camera)
+        if (!this.destroyed) this.animationFrameId = requestAnimationFrame(renderFrame)
+      } catch {
+        this.onRenderFailure()
+      }
     }
-    renderFrame()
+    this.animationFrameId = requestAnimationFrame(renderFrame)
   }
 }

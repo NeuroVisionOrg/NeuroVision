@@ -4,6 +4,7 @@ import {
   ExecutionSequenceGuard,
   buildSegmentRequest2D,
   buildSegmentRequest3D,
+  inputCompatibilityMessage,
   interpretRunOutcome,
   validateExecutionParameters,
   type ExecutionParameters,
@@ -11,6 +12,7 @@ import {
 import { RoiStore, projectRoi3DToAxialSlice } from './features/roi/roiManager'
 import { SeedStore, projectSeeds3DToSlice, validateSeedSet } from './features/semillas/seedManager'
 import { KonvaSliceViewer } from './features/visor/KonvaSliceViewer'
+import { MeshPresentation } from './features/visor/meshPresentation'
 import { ThreeMeshViewer } from './features/visor/ThreeMeshViewer'
 import type { ViewerPointerMode } from './features/visor/types'
 import {
@@ -25,6 +27,9 @@ import { decodeArrayDTO, extractAxialSliceUint8 } from './shared/geometry/arrayD
 import { expandRoiMask2D, expandRoiMask3D } from './shared/geometry/roiMaskProjection'
 import type { InputMode, PreviewDTO, RunResultDTO, Shape3D } from './shared/types/contracts'
 import './styles/base.css'
+
+// Control habilitará esta opción al integrar y verificar el proveedor real.
+const REFERENCE_EVALUATION_ENABLED: boolean = false
 
 interface LoadedStudy {
   file: File
@@ -66,7 +71,7 @@ function bootstrapApp(): void {
             </select>
           </label>
           <label class="nv-btn" for="nv-image-input">Cargar imagen / volumen</label>
-          <input id="nv-image-input" type="file" accept=".png,.jpg,.jpeg,.nii,.nii.gz" hidden />
+          <input id="nv-image-input" type="file" accept=".png,.jpg,.jpeg" hidden />
         </div>
       </header>
 
@@ -113,7 +118,7 @@ function bootstrapApp(): void {
             <div class="nv-form-grid">
               <label class="nv-field">
                 <span>Contraste β (no negativo)</span>
-                <input id="nv-beta-input" type="number" step="5" value="${DEFAULT_EXECUTION_PARAMETERS.beta}" />
+                <input id="nv-beta-input" type="number" step="any" min="0" required placeholder="Ingrese β" />
               </label>
               <label class="nv-field">
                 <span>Umbral (0, 1)</span>
@@ -121,11 +126,11 @@ function bootstrapApp(): void {
               </label>
               <label class="nv-field">
                 <span>Relajación ω ∈ (0, 2)</span>
-                <input id="nv-omega-input" type="number" step="0.05" value="${DEFAULT_EXECUTION_PARAMETERS.omega}" />
+                <input id="nv-omega-input" type="number" step="any" required placeholder="Ingrese ω" />
               </label>
               <label class="nv-field">
-                <span>Max. iteraciones</span>
-                <input id="nv-maxiter-input" type="number" step="50" value="${DEFAULT_EXECUTION_PARAMETERS.maxIterations}" />
+                <span>Máx. barridos (1–2000)</span>
+                <input id="nv-maxiter-input" type="number" step="1" min="1" max="2000" value="${DEFAULT_EXECUTION_PARAMETERS.maxIterations}" />
               </label>
               <label class="nv-field">
                 <span>rtol</span>
@@ -136,6 +141,7 @@ function bootstrapApp(): void {
                 <input id="nv-atol-input" type="number" step="1e-11" value="${DEFAULT_EXECUTION_PARAMETERS.atol}" />
               </label>
             </div>
+            <p class="nv-muted">Indique β y ω explícitamente. Las tolerancias y el máximo inicial son provisionales.</p>
             <div style="margin-top: 0.7rem;">
               <button type="button" id="nv-run-btn" class="nv-btn primary" disabled>
                 Ejecutar segmentación SOR
@@ -171,6 +177,7 @@ function bootstrapApp(): void {
                 <span id="nv-2d-title">Visor 2D / Corte Axial (Konva)</span>
                 <span id="nv-zoom-label">Zoom: 100%</span>
               </div>
+              <p id="nv-roi-domain" class="nv-muted" style="margin: 0.4rem 0.6rem;">Solo se segmenta dentro de la ROI. El exterior no está evaluado y no es fondo confirmado.</p>
               <div id="nv-konva-container" class="nv-stage-canvas"></div>
             </div>
 
@@ -179,6 +186,8 @@ function bootstrapApp(): void {
                 <span>Superficie 3D · RAS+ (mm), vista centrada</span>
                 <span>Arrastrar: rotar · Rueda: zoom</span>
               </div>
+              <p id="nv-mesh-backend" class="nv-muted" role="status" style="margin: 0.4rem 0.6rem;">Malla del backend: sin ejecución seleccionada.</p>
+              <p id="nv-mesh-client" class="nv-muted" role="status" style="margin: 0.4rem 0.6rem;">Visor 3D: sin superficie seleccionada.</p>
               <div id="nv-three-container" class="nv-stage-canvas"></div>
             </div>
           </div>
@@ -214,8 +223,8 @@ function bootstrapApp(): void {
                 <button type="button" id="nv-export-png-btn" class="nv-btn" disabled>
                   Exportar PNG segmentado
                 </button>
-                <label class="nv-btn" for="nv-ref-input">Evaluar con referencia</label>
-                <input id="nv-ref-input" type="file" accept=".png,.jpg,.jpeg,.nii,.nii.gz" hidden />
+                <button type="button" class="nv-btn" id="nv-ref-btn" disabled>Evaluar con referencia</button>
+                <input id="nv-ref-input" type="file" accept=".png,.jpg,.jpeg,.nii,.nii.gz" hidden disabled />
               </div>
               <div class="nv-field" style="margin-top: 0.65rem;">
                 <span>Asociación de referencia (solo ROI)</span>
@@ -228,7 +237,7 @@ function bootstrapApp(): void {
                 <label><input type="checkbox" id="nv-ref-authorized" /> Confirmo que su uso está autorizado.</label>
                 <span class="nv-muted">La evaluación requiere un proveedor habilitado. La confirmación no certifica procedencia ni alineación clínica.</span>
               </div>
-              <p id="nv-metrics-output" class="nv-muted" style="margin-top: 0.45rem;"></p>
+              <p id="nv-metrics-output" class="nv-muted" style="margin-top: 0.45rem;">Evaluación de referencia pendiente de integración del proveedor real.</p>
             </div>
 
             <div class="nv-card">
@@ -253,6 +262,7 @@ function bootstrapApp(): void {
   const modeSelect = mustGetElement<HTMLSelectElement>(appRoot, '#nv-mode-select')
   const imageInput = mustGetElement<HTMLInputElement>(appRoot, '#nv-image-input')
   const statusBanner = mustGetElement<HTMLDivElement>(appRoot, '#nv-status-banner')
+  const roiDomain = mustGetElement<HTMLParagraphElement>(appRoot, '#nv-roi-domain')
   const selectionSummary = mustGetElement<HTMLParagraphElement>(appRoot, '#nv-selection-summary')
   const runBtn = mustGetElement<HTMLButtonElement>(appRoot, '#nv-run-btn')
   const controls3dBox = mustGetElement<HTMLElement>(appRoot, '#nv-3d-controls')
@@ -268,6 +278,7 @@ function bootstrapApp(): void {
   const graphContainer = mustGetElement<HTMLDivElement>(appRoot, '#nv-graph-container')
   const exportCsvBtn = mustGetElement<HTMLButtonElement>(appRoot, '#nv-export-csv-btn')
   const exportPngBtn = mustGetElement<HTMLButtonElement>(appRoot, '#nv-export-png-btn')
+  const refButton = mustGetElement<HTMLButtonElement>(appRoot, '#nv-ref-btn')
   const refInput = mustGetElement<HTMLInputElement>(appRoot, '#nv-ref-input')
   const metricsOutput = mustGetElement<HTMLParagraphElement>(appRoot, '#nv-metrics-output')
 
@@ -307,6 +318,14 @@ function bootstrapApp(): void {
         element.disabled = isBusy
       })
     syncResultActions()
+    const domainRoi = study?.mode === '3d' ? roiStore.getRoi3D() : null
+    const outsideSlice =
+      study !== null &&
+      domainRoi !== null &&
+      (study.activeSliceK < domainRoi.k_min || study.activeSliceK >= domainRoi.k_max)
+    roiDomain.textContent = outsideSlice
+      ? 'Corte fuera de la ROI: no evaluado. La ausencia de máscara no confirma fondo.'
+      : 'Solo se segmenta dentro de la ROI. El exterior no está evaluado y no es fondo confirmado.'
     if (study === null) {
       viewer2d.setAnnotations({ roi: null, draftRoi: null, seeds: [] })
       selectionSummary.textContent = 'Cargue una imagen para definir la ROI y marcar semillas.'
@@ -493,17 +512,17 @@ function bootstrapApp(): void {
     },
   })
 
-  let viewer3d: ThreeMeshViewer | null = null
-  function ensureMeshViewer(): ThreeMeshViewer | null {
-    if (viewer3d !== null) return viewer3d
-    const container = mustGetElement(appRoot, '#nv-three-container')
-    try {
-      viewer3d = new ThreeMeshViewer(container)
-    } catch {
-      container.textContent = 'WebGL no disponible. La máscara axial sigue disponible.'
-    }
-    return viewer3d
-  }
+  const meshContainer = mustGetElement<HTMLElement>(appRoot, '#nv-three-container')
+  const meshBackend = mustGetElement<HTMLParagraphElement>(appRoot, '#nv-mesh-backend')
+  const meshClient = mustGetElement<HTMLParagraphElement>(appRoot, '#nv-mesh-client')
+  const meshPresenter = new MeshPresentation(
+    (onFailure) => new ThreeMeshViewer(meshContainer, onFailure),
+    (status) => {
+      meshBackend.textContent = status.backend
+      meshClient.textContent = status.client
+      if (status.clientFailed) meshContainer.replaceChildren()
+    },
+  )
 
   function syncResultActions(): void {
     const selected = comparisonStore.getSelectedEntry()
@@ -518,10 +537,19 @@ function bootstrapApp(): void {
         study.activeSliceK < selected.snapshot.roi.k_max
     }
     exportPngBtn.disabled = isBusy || !sameStudy || !reconstructed || !validSlice
-    refInput.disabled = isBusy || !sameStudy || !reconstructed
+    refInput.disabled = !REFERENCE_EVALUATION_ENABLED || isBusy || !sameStudy || !reconstructed
+    refButton.disabled = refInput.disabled
+    refEvidence.disabled = refInput.disabled
+    refConfirmed.disabled = refInput.disabled
+    refAuthorized.disabled = refInput.disabled
   }
 
   function renderMetrics(): void {
+    if (!REFERENCE_EVALUATION_ENABLED) {
+      metricsOutput.textContent =
+        'Evaluación de referencia pendiente de integración del proveedor real.'
+      return
+    }
     const selected = comparisonStore.getSelectedEntry()
     const m = selected?.metrics
     if (m == null) {
@@ -581,7 +609,7 @@ function bootstrapApp(): void {
     displayedRunId = null
     study.maskVolumeOrPlane = null
     study.boundaryPlane2D = null
-    viewer3d?.setMesh(null)
+    meshPresenter.show(null)
     refreshViewerFrame(false)
     graphContainer.textContent =
       'Selección modificada. El resultado anterior sigue disponible en el historial.'
@@ -655,7 +683,7 @@ function bootstrapApp(): void {
     if (!outcome.canRenderSegmentation) {
       study.maskVolumeOrPlane = null
       study.boundaryPlane2D = null
-      viewer3d?.setMesh(null)
+      meshPresenter.show(result.mesh)
       refreshViewerFrame(false)
       return
     }
@@ -671,7 +699,7 @@ function bootstrapApp(): void {
         snapshot.geometry.work_shape,
         snapshot.roi,
       )
-      viewer3d?.setMesh(null)
+      meshPresenter.show(null)
       refreshViewerFrame(false)
       return
     }
@@ -684,20 +712,7 @@ function bootstrapApp(): void {
       )
       study.boundaryPlane2D = null
       refreshViewerFrame(false)
-      if (result.mesh.status === 'OK' || result.mesh.status === 'PARTIAL') {
-        const viewer = ensureMeshViewer()
-        viewer?.setMesh({ vertices: result.mesh.vertices, faces: result.mesh.faces })
-        if (viewer === null) setBanner(`${outcome.headline}. WebGL no disponible.`, 'warning')
-        viewer3d?.resize()
-        if (result.mesh.status === 'PARTIAL') {
-          setBanner(
-            `${outcome.headline}. Superficie parcial: la region toca el limite de la ROI.`,
-            'warning',
-          )
-        }
-      } else {
-        viewer3d?.setMesh(null)
-      }
+      meshPresenter.show(result.mesh)
     }
   }
 
@@ -758,7 +773,7 @@ function bootstrapApp(): void {
     if (study !== null) {
       study.maskVolumeOrPlane = null
       study.boundaryPlane2D = null
-      viewer3d?.setMesh(null)
+      meshPresenter.show(null)
       refreshViewerFrame(false)
     }
     syncAnnotationsAndSummary()
@@ -787,11 +802,12 @@ function bootstrapApp(): void {
     if (file === undefined) {
       return
     }
-    const mode: InputMode =
-      file.name.toLowerCase().endsWith('.nii') || file.name.toLowerCase().endsWith('.nii.gz')
-        ? '3d'
-        : '2d'
-    modeSelect.value = mode
+    const mode: InputMode = modeSelect.value === '3d' ? '3d' : '2d'
+    const incompatibility = inputCompatibilityMessage(mode, file.name)
+    if (incompatibility !== null) {
+      setBanner(incompatibility, 'warning')
+      return
+    }
 
     const { token, signal } = executionGuard.begin()
     isBusy = true
@@ -805,11 +821,11 @@ function bootstrapApp(): void {
     seedStore.clearAll()
     comparisonStore.clear()
     renderComparisonTable()
-    viewer3d?.setMesh(null)
+    meshPresenter.show(null)
     refreshViewerFrame(true)
     syncAnnotationsAndSummary()
     graphContainer.textContent = 'Grafica no disponible.'
-    metricsOutput.textContent = 'Dice / IoU: no disponibles.'
+    renderMetrics()
 
     setBanner(`Cargando y normalizando ${file.name} (${mode.toUpperCase()})...`)
     void client
@@ -825,7 +841,7 @@ function bootstrapApp(): void {
         seedStore.clearAll()
         comparisonStore.clear()
         renderComparisonTable()
-        viewer3d?.setMesh(null)
+        meshPresenter.show(null)
 
         const decodedView = decodeArrayDTO(preview.view)
         if (preview.geometry.mode === '2d') {
@@ -872,7 +888,7 @@ function bootstrapApp(): void {
         }
 
         viewer2d.resize()
-        viewer3d?.resize()
+        meshPresenter.resize()
         refreshViewerFrame(true)
         syncAnnotationsAndSummary()
         setBanner(
@@ -936,6 +952,7 @@ function bootstrapApp(): void {
   kMaxInput.addEventListener('change', handleKRangeChange)
 
   modeSelect.addEventListener('change', () => {
+    imageInput.accept = modeSelect.value === '3d' ? '.nii,.nii.gz' : '.png,.jpg,.jpeg'
     executionGuard.cancelCurrent()
     isBusy = false
     study = null
@@ -948,7 +965,7 @@ function bootstrapApp(): void {
     roiStore.clear()
     seedStore.clearAll()
     comparisonStore.clear()
-    viewer3d?.setMesh(null)
+    meshPresenter.show(null)
     controls3dBox.hidden = true
     box3d.hidden = true
     viewportsGrid.classList.remove('dual')
@@ -1031,15 +1048,21 @@ function bootstrapApp(): void {
         ) {
           throw new Error('Respuesta incompatible con la ejecucion solicitada')
         }
+        if (study === null || !sameJson(result.geometry, study.preview.geometry))
+          throw new Error('Resultado de otro estudio')
         const snapshot = toRunSnapshot(result)
-        try {
-          applyResultVisuals(result)
-        } catch (err) {
-          invalidateResultVisuals()
-          throw err
-        }
+        // El resultado validado se registra antes de cualquier presentación opcional.
         comparisonStore.recordRun(result, snapshot)
         renderComparisonTable()
+        try {
+          applyResultVisuals(result)
+        } catch {
+          invalidateResultVisuals()
+          setBanner(
+            'Ejecución registrada; no se pudo presentar el resultado. Consulte el historial y las exportaciones.',
+            'warning',
+          )
+        }
       })
       .catch((err: unknown) => {
         if (!executionGuard.isLatest(token)) {
@@ -1163,6 +1186,10 @@ function bootstrapApp(): void {
     }
   })
 
+  refButton.addEventListener('click', () => {
+    if (!refInput.disabled) refInput.click()
+  })
+
   refInput.addEventListener('change', () => {
     const reference = refInput.files?.[0]
     refInput.value = ''
@@ -1245,7 +1272,7 @@ function bootstrapApp(): void {
 
   window.addEventListener('resize', () => {
     viewer2d.resize()
-    viewer3d?.resize()
+    meshPresenter.resize()
   })
 }
 
