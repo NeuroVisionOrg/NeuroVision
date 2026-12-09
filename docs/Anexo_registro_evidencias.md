@@ -639,3 +639,37 @@ permanecen pendientes.
 | `AUD01-rendimiento-20261208T212234Z` | `ejecuciones.jsonl` | `dfa2689d20214460fbad23baf0afc246c32937762f0abea4b2c27653578b93b5` |
 | `AUD01-rendimiento-20261208T212234Z` | `rechazos.jsonl` | `1eed322a7b20c3f3df3fac024f533fa149473fda58cdaf295daf8d99fad32976` |
 | `AUD01-rendimiento-20261208T212234Z` | `resumen.jsonl` | `26bea611a0ac0957d2dd598053b1626fdfd20707c7a32bde3f2973d5c26683df` |
+
+## Cierre de Interfaz R2.1-R2.4 (8 de diciembre de 2026)
+
+- PR #14 integrado en `develop` por merge commit `0ad5a01` (18:58:57 COT).
+- HEAD validado `370e71a`; base `448ef98`; arbol `8ad7259`.
+- [CI oficial #48191425300](https://github.com/NeuroVisionOrg/NeuroVision/actions/runs/48191425300):
+  `workflow_dispatch` desde `develop`, `todo`, seis jobs exitosos.
+- Validacion local R2.4: 1341 pruebas unitarias/arquitectura, 401 de integracion
+  y 53 de Interfaz (1795 en total); cinco contratos arquitectonicos conservados.
+- PR #3 cerrado sin merge por sustitucion. Se preserva su historial.
+- Aceptacion sintetica desde navegador contra backend real: carga, seleccion,
+  ejecucion, comparacion, navegacion, mascara, malla, exportaciones y recuperacion.
+- R2.4: parametros beta/omega explicitos, rechazo de modalidad incompatible,
+  exterior de ROI no evaluado y correccion de deshacer semillas.
+- Evento simulado de perdida del contexto WebGL: conserva la mascara, el historial,
+  el diagnostico y las exportaciones; recupera superficie sin repetir SOR.
+- Evaluacion deshabilitada en la aplicacion publicada hasta disponer del proveedor
+  real de referencias. No se acredita admision de datos medicos ni precision clinica.
+
+La aceptacion focalizada no sustituye la matriz completa AC-01 a AC-04 e IN-04.
+Las advertencias de dependencias y tamano del bundle permanecen como seguimiento.
+
+### EV-C01: alcance de la prueba de composicion propuesta
+
+`tests/integration/test_evaluacion_composicion.py` compone los proveedores reales
+para lectura del original, previsualizacion, segmentacion, SOR, metricas y
+exportaciones. Solo la preparacion de referencias es un doble acotado a la prueba,
+con mascaras locales de oraculo independientes de la salida de SOR.
+
+Se comprueban en 2D y 3D dos referencias, identidad de la ejecucion, rechazos,
+recuperacion, exportaciones con metricas, y ausencia de una segunda llamada a SOR.
+El doble no acredita lectura, alineacion, etiquetas ni licencia de referencias.
+No se activa `/evaluar` en `main.py`; la evaluacion con el proveedor real y su
+aceptacion en navegador siguen pendientes. No se modifican los presupuestos.
