@@ -3,6 +3,13 @@ import * as THREE from 'three'
 import { decodeArrayDTO } from '../../shared/geometry/arrayDecoder'
 import type { ArrayDTO } from '../../shared/types/contracts'
 
+import {
+  clampMeshCameraDistance,
+  computeMeshCameraFrame,
+  resizeMeshCameraDistance,
+  type MeshCameraFrame,
+} from './meshCamera'
+
 export interface MeshPayload {
   vertices: ArrayDTO<'float32_le'>
   faces: ArrayDTO<'uint32_le'>
@@ -41,6 +48,7 @@ export class ThreeMeshViewer {
   private readonly camera: THREE.PerspectiveCamera
   private readonly renderer: THREE.WebGLRenderer
   private readonly meshGroup: THREE.Group
+  private readonly axes: THREE.AxesHelper
 
   private readonly listeners = new AbortController()
   private destroyed = false
@@ -49,6 +57,7 @@ export class ThreeMeshViewer {
   private isDragging = false
   private lastPointer = { x: 0, y: 0 }
   private cameraRadius = 120
+  private meshFrame: MeshCameraFrame | null = null
   private spherical = { theta: 0.7, phi: 1.1 }
 
   constructor(
@@ -76,8 +85,9 @@ export class ThreeMeshViewer {
     rimLight.position.set(-120, -90, -140)
     this.scene.add(ambient, keyLight, rimLight)
 
-    const axes = new THREE.AxesHelper(25)
-    this.scene.add(axes)
+    this.axes = new THREE.AxesHelper(1)
+    this.axes.visible = false
+    this.scene.add(this.axes)
 
     this.meshGroup = new THREE.Group()
     this.scene.add(this.meshGroup)
@@ -101,10 +111,18 @@ export class ThreeMeshViewer {
     }
 
     const geometry = buildMeshBufferGeometry(payload)
-    if (geometry.boundingSphere !== null) {
-      const center = geometry.boundingSphere.center
+    try {
+      const sphere = geometry.boundingSphere
+      if (sphere === null) throw new RangeError('No se pudo calcular el limite de la malla')
+      const frame = computeMeshCameraFrame(sphere.radius, this.camera.aspect, this.camera.fov)
+      // Solo se centra una copia de visualizacion; no se escala ni se modifica el DTO.
+      const center = sphere.center
       geometry.translate(-center.x, -center.y, -center.z)
-      this.cameraRadius = Math.max(25, geometry.boundingSphere.radius * 2.8)
+      this.cameraRadius = frame.fitDistance
+      this.applyCameraFrame(frame)
+    } catch (error) {
+      geometry.dispose()
+      throw error
     }
 
     const material = new THREE.MeshStandardMaterial({
@@ -120,6 +138,8 @@ export class ThreeMeshViewer {
   }
 
   clearMesh(): void {
+    this.meshFrame = null
+    this.axes.visible = false
     if (this.currentMesh !== null) {
       this.meshGroup.remove(this.currentMesh)
       this.currentMesh.geometry.dispose()
@@ -138,7 +158,15 @@ export class ThreeMeshViewer {
     const width = Math.max(320, this.container.clientWidth || 480)
     const height = Math.max(240, this.container.clientHeight || 360)
     this.camera.aspect = width / height
-    this.camera.updateProjectionMatrix()
+    if (this.meshFrame !== null) {
+      const previous = this.meshFrame
+      const next = computeMeshCameraFrame(previous.radius, this.camera.aspect, this.camera.fov)
+      this.cameraRadius = resizeMeshCameraDistance(previous, next, this.cameraRadius)
+      this.applyCameraFrame(next)
+      this.updateCameraPosition()
+    } else {
+      this.camera.updateProjectionMatrix()
+    }
     this.renderer.setSize(width, height)
   }
 
@@ -154,11 +182,24 @@ export class ThreeMeshViewer {
       this.clearMesh()
     } finally {
       try {
-        this.renderer.dispose()
+        this.axes.dispose()
       } finally {
-        this.renderer.domElement.remove()
+        try {
+          this.renderer.dispose()
+        } finally {
+          this.renderer.domElement.remove()
+        }
       }
     }
+  }
+
+  private applyCameraFrame(frame: MeshCameraFrame): void {
+    this.meshFrame = frame
+    this.camera.near = frame.near
+    this.camera.far = frame.far
+    this.camera.updateProjectionMatrix()
+    this.axes.scale.setScalar(frame.axesLength)
+    this.axes.visible = true
   }
 
   private updateCameraPosition(): void {
@@ -208,9 +249,10 @@ export class ThreeMeshViewer {
     dom.addEventListener(
       'wheel',
       (evt) => {
+        if (this.meshFrame === null || evt.deltaY === 0) return
         evt.preventDefault()
         const factor = evt.deltaY < 0 ? 0.9 : 1.12
-        this.cameraRadius = Math.max(10, Math.min(2000, this.cameraRadius * factor))
+        this.cameraRadius = clampMeshCameraDistance(this.meshFrame, this.cameraRadius * factor)
         this.updateCameraPosition()
       },
       { passive: false, signal },
