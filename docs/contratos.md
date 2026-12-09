@@ -168,7 +168,19 @@ Las políticas implementadas son:
 
 En 3D se comprueba la coincidencia de las dimensiones de trabajo, las afines RAS+ y las coordenadas físicas de las esquinas, utilizando la tolerancia geométrica de la entrada original. Se permiten permutaciones e inversiones de ejes compatibles, sin remuestreo ni interpolación.
 
-El escalado NIfTI se admite cuando el lector puede aplicarlo sin pérdida de precisión y las etiquetas decodificadas pertenecen al conjunto permitido. Esta interpretación requiere revisión durante la aceptación del proveedor.
+**Política de escalado NIfTI ratificada (PR #28).**
+
+El escalado NIfTI se admite únicamente cuando el lector puede
+aplicarlo de forma exacta y verificable, sin pérdida de precisión,
+y las etiquetas decodificadas pertenecen al conjunto permitido
+{0, 1, 2}.
+
+Esta política ha sido ratificada por el líder del proyecto.
+Se rechazan escalados que produzcan etiquetas incompatibles
+o cuya exactitud no pueda garantizarse.
+
+No se aplica normalización, interpolación ni remuestreo
+a las referencias.
 
 La referencia se recorta exactamente a la ROI y se devuelve como una máscara booleana mediante `AlignedReference`, conservando la geometría original, la política aplicada y la identidad SHA-256 del archivo de referencia.
 

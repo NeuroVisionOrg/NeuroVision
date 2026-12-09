@@ -601,3 +601,71 @@ def test_referencia_3d_rechaza_escala_incompatible(
             ReferencePolicy.ITKSNAP_LABEL_2,
             limits=limites,
         )
+
+
+def test_referencia_3d_discrepancia_acumulada_esquinas(limites, etiquetas_3d):
+    """Rechaza diferencias geometricas acumuladas en las esquinas."""
+    geometria = geometria_3d(limites)
+    espacial = geometria.spatial
+
+    assert espacial is not None
+
+    tolerancia = espacial.atol_mm
+
+    # Diferencia por voxel inferior a la tolerancia geometrica.
+    diferencia = tolerancia / 2
+    espaciado = 1.0 + diferencia
+
+    afin = np.diag([espaciado, espaciado, espaciado, 1.0])
+
+    contenido = crear_nifti(etiquetas_3d, afin)
+
+    # Leer la referencia para comprobar su geometria real decodificada.
+    referencia = leer_nifti_3d(
+        contenido,
+        limits=limites,
+        atol_mm=tolerancia,
+    )
+
+    espacial_ref = referencia.geometry.spatial
+    assert espacial_ref is not None
+
+    # Las dimensiones deben ser compatibles.
+    assert referencia.geometry.work_shape == geometria.work_shape
+
+    # La comparacion directa de afines debe superar la validacion.
+    assert np.allclose(
+        espacial.h_work,
+        espacial_ref.h_work,
+        rtol=0,
+        atol=tolerancia,
+    )
+
+    # La diferencia acumulada en la esquina debe superar la tolerancia.
+    esquina = np.array(
+        [eje - 1 for eje in geometria.work_shape] + [1],
+        dtype=np.float64,
+    )
+
+    esquina_original = espacial.h_work @ esquina
+    esquina_referencia = espacial_ref.h_work @ esquina
+
+    assert not np.allclose(
+        esquina_original,
+        esquina_referencia,
+        rtol=0,
+        atol=tolerancia,
+    )
+
+    # La API publica debe rechazar la referencia por las esquinas.
+    with pytest.raises(
+        InvalidReferenceError,
+        match="Las cuadriculas no coinciden en el espacio fisico",
+    ):
+        preparar_referencia(
+            contenido,
+            geometria,
+            ROI3DSelection(0, 0, 0, 4, 5, 6),
+            ReferencePolicy.ITKSNAP_LABEL_2,
+            limits=limites,
+        )

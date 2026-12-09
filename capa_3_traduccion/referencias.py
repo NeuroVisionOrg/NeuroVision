@@ -2,8 +2,10 @@
 
 from itertools import product
 from math import prod
+from typing import cast
 
 import numpy as np
+from numpy.typing import NDArray
 
 from contratos.admision import DataReadCode, DataReadError, DataReadLimits
 from contratos.datos import (
@@ -67,7 +69,10 @@ def _preparar_referencia_2d(
         raise DataReadError(DataReadCode.DECOMPRESSED_LIMIT)
 
     # Recortar primero y binarizar despues para evitar una copia innecesaria.
-    recorte = reference.intensities[
+    # El lector PNG garantiza intensidades uint8.
+    intensidades = cast(NDArray[np.uint8], reference.intensities)
+
+    recorte = intensidades[
         roi.y_min : roi.y_max,
         roi.x_min : roi.x_max,
     ]
