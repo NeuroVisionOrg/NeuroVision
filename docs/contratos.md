@@ -182,6 +182,23 @@ La integración HTTP se verifica mediante una instancia de prueba con el proveed
 
 `ExportResult` existente: filename seguro, media_type y content bytes. CSV UTF-8 (`text/csv`) con columnas documentadas: run_id, system_id, mode, omega, rtol, atol, max_iterations, initialization, beta, threshold, status, stopping_threshold, sweeps, elapsed_seconds, iteration, residual, dice, iou y dominio; una fila por entrada de historial, o fila de diagnóstico con iteration/residual vacíos cuando no existe historial. Incluir metadatos ROI, semillas, versión de preparación/modelo y código cuando estén disponibles, en columnas JSON compactas escapadas correctamente. Ausencias como celdas vacías; nunca sustituir por cero. Identificadores técnicos no identificadores personales; impedir inyección de fórmulas CSV en campos externos. PNG de gráfica generada a partir del historial real, con eje iteración y residuo (escala lineal inicial para representar cero); advertencia en historial vacío. PNG de corte procesado conserva imagen original de vista y superposición solo dentro de ROI; identifica índice de corte k en 3D y ejecución en nombre/metadatos, no se denomina volumen a un corte. No exportar imagen segmentada válida de ejecución fallida. No es necesario exportar STL, NIfTI ni persistir archivos para RF-14 mínimo.
 
+
+**Semántica de la columna `seeds` (SV-AUD-01).** La selección completa de
+semillas se serializa como JSON compacto únicamente en la primera fila de
+datos del CSV. Las celdas vacías de esta columna en las filas posteriores
+representan la misma selección de semillas de la ejecución, no una selección
+vacía ni información desconocida.
+
+Cuando no existe historial residual, la única fila diagnóstica conserva la
+selección completa de semillas. Se mantienen todas las demás columnas,
+los índices de iteración y los valores del historial residual, sin truncar
+ni alterar la información numérica.
+
+La exportación conserva el presupuesto HTTP vigente de 4 MiB y las
+protecciones de escritura limitada, codificación UTF-8 e inyección de
+fórmulas CSV.
+
+
 ## 7. APIs públicas y orden de integración (C-06)
 
 | Capa | Firmas lógicas propuestas en `api_publica.py` |
