@@ -92,18 +92,66 @@ export function projectSeeds3DToSlice(seeds3D: readonly Seed3D[], sliceIndex: nu
   return visible
 }
 
-interface SeedEdit<T> {
-  readonly next: T
-  readonly previous: T | null
+type SeedEdit<T> =
+  | { readonly next: T; readonly previous: T | null }
+  | { readonly next: null; readonly previous: T; readonly index: number }
+
+type PositionMatch<T> = (a: T, b: T) => boolean
+const same2D: PositionMatch<Seed> = (a, b) => a.x === b.x && a.y === b.y
+const same3D: PositionMatch<Seed3D> = (a, b) => a.i === b.i && a.j === b.j && a.k === b.k
+
+function undoEdit<T>(seeds: T[], history: SeedEdit<T>[], samePosition: PositionMatch<T>): void {
+  while (history.length > 0) {
+    const edit = history.pop()
+    if (edit === undefined) return
+    if ('index' in edit) {
+      if (seeds.some((seed) => samePosition(seed, edit.previous))) continue
+      seeds.splice(Math.min(edit.index, seeds.length), 0, edit.previous)
+      return
+    }
+    const index = seeds.indexOf(edit.next)
+    if (index < 0) continue
+    const previous = edit.previous
+    if (previous === null) seeds.splice(index, 1)
+    else {
+      if (seeds.some((seed, i) => i !== index && samePosition(seed, previous))) continue
+      seeds[index] = previous
+    }
+    return
+  }
 }
 
-function undoEdit<T>(seeds: T[], history: SeedEdit<T>[]): void {
-  const edit = history.pop()
-  if (edit === undefined) return
-  const index = seeds.indexOf(edit.next)
-  if (index < 0) return
-  if (edit.previous === null) seeds.splice(index, 1)
-  else seeds[index] = edit.previous
+function saveExact<T extends { label: SeedLabel }>(
+  seeds: T[],
+  history: SeedEdit<T>[],
+  index: number | null,
+  next: T,
+  samePosition: PositionMatch<T>,
+  maxSeeds: number,
+): boolean {
+  if (index === null) {
+    if (seeds.length >= maxSeeds || seeds.some((seed) => samePosition(seed, next))) return false
+    seeds.push(next)
+    history.push({ next, previous: null })
+    return true
+  }
+  if (!Number.isSafeInteger(index) || index < 0 || index >= seeds.length) return false
+  const previous = seeds[index]
+  if (previous === undefined || seeds.some((seed, i) => i !== index && samePosition(seed, next)))
+    return false
+  if (samePosition(previous, next) && previous.label === next.label) return true
+  seeds[index] = next
+  history.push({ next, previous })
+  return true
+}
+
+function removeExact<T>(seeds: T[], history: SeedEdit<T>[], index: number): boolean {
+  if (!Number.isSafeInteger(index) || index < 0 || index >= seeds.length) return false
+  const previous = seeds[index]
+  if (previous === undefined) return false
+  seeds.splice(index, 1)
+  history.push({ next: null, previous, index })
+  return true
 }
 
 export class SeedStore {
@@ -162,6 +210,51 @@ export class SeedStore {
     return { accepted: true, reason: 'OK' }
   }
 
+  saveExact2D(index: number | null, seed: Seed, roi: ROISelection | null): boolean {
+    if (
+      roi === null ||
+      !Number.isSafeInteger(seed.x) ||
+      !Number.isSafeInteger(seed.y) ||
+      !inside2D(seed.x, seed.y, roi)
+    )
+      return false
+    const area = (roi.x_max - roi.x_min) * (roi.y_max - roi.y_min)
+    return saveExact(
+      this.seeds2D,
+      this.history2D,
+      index,
+      { ...seed },
+      same2D,
+      Math.min(2048, area - 1),
+    )
+  }
+
+  saveExact3D(index: number | null, seed: Seed3D, roi: ROI3DSelection | null): boolean {
+    if (
+      roi === null ||
+      ![seed.i, seed.j, seed.k].every(Number.isSafeInteger) ||
+      !inside3D(seed.i, seed.j, seed.k, roi)
+    )
+      return false
+    const volume = (roi.i_max - roi.i_min) * (roi.j_max - roi.j_min) * (roi.k_max - roi.k_min)
+    return saveExact(
+      this.seeds3D,
+      this.history3D,
+      index,
+      { ...seed },
+      same3D,
+      Math.min(2048, volume - 1),
+    )
+  }
+
+  removeExact2D(index: number): boolean {
+    return removeExact(this.seeds2D, this.history2D, index)
+  }
+
+  removeExact3D(index: number): boolean {
+    return removeExact(this.seeds3D, this.history3D, index)
+  }
+
   pruneToRoi2D(roi: ROISelection | null): number {
     if (roi === null) {
       const removed = this.seeds2D.length
@@ -171,7 +264,11 @@ export class SeedStore {
     }
     const before = this.seeds2D.length
     this.seeds2D = this.seeds2D.filter((seed) => inside2D(seed.x, seed.y, roi))
-    this.history2D = this.history2D.filter(({ next }) => inside2D(next.x, next.y, roi))
+    this.history2D = this.history2D.filter(
+      ({ next, previous }) =>
+        (next === null || inside2D(next.x, next.y, roi)) &&
+        (previous === null || inside2D(previous.x, previous.y, roi)),
+    )
     return before - this.seeds2D.length
   }
 
@@ -184,16 +281,20 @@ export class SeedStore {
     }
     const before = this.seeds3D.length
     this.seeds3D = this.seeds3D.filter((seed) => inside3D(seed.i, seed.j, seed.k, roi))
-    this.history3D = this.history3D.filter(({ next }) => inside3D(next.i, next.j, next.k, roi))
+    this.history3D = this.history3D.filter(
+      ({ next, previous }) =>
+        (next === null || inside3D(next.i, next.j, next.k, roi)) &&
+        (previous === null || inside3D(previous.i, previous.j, previous.k, roi)),
+    )
     return before - this.seeds3D.length
   }
 
   undoLast2D(): void {
-    undoEdit(this.seeds2D, this.history2D)
+    undoEdit(this.seeds2D, this.history2D, same2D)
   }
 
   undoLast3D(): void {
-    undoEdit(this.seeds3D, this.history3D)
+    undoEdit(this.seeds3D, this.history3D, same3D)
   }
 
   clearAll(): void {
