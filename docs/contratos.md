@@ -157,6 +157,41 @@ Firma lógica `reconstruir(context: ReconstructionContext, result: SolverResult)
 
 **Referencia**: Traducción decodifica y verifica geometría y mapeo con el mismo dominio de trabajo, Control valida asociación/procedencia y semántica; Servicios recibe arreglos ya alineados. No confiar solo en tamaños. Para BRISC utilizar el par autorizado con mismo basename/manifest y dimensiones/orientación verificadas; valores observados 0–10 y 246–255, regla propuesta >=128 para esas máscaras; rechazar otras semánticas no verificadas. Para el piloto ITK-SNAP utilizar etiqueta 2 (tumor activo) como primer plano, 0/1 como resto; comprobar que las etiquetas se conservan tras conversión. No inferir pertenencia al mismo paciente de dimensiones o hash; requerir emparejamiento documentado y confirmado. En 3D exigir mismo espacio/cuadrícula tras transformaciones por permutación/inversión comprobadas; no remuestrear en MVP. Alinear y recortar la referencia exactamente a la ROI sin modificar la máscara calculada. Ausencia/incompatibilidad no afecta segmentación, solo evaluación. La referencia no se usa para semillas, ROI, normalización, A,b ni producción de máscara.
 
+**Implementación de la preparación de referencias.**
+
+Traducción expone la operación pública `preparar_referencia(reference_content, data_geometry, roi, reference_policy, *, limits) -> AlignedReference`.
+
+Las políticas implementadas son:
+
+- `BRISC_BIN_128`: admite referencias PNG de 8 bits en escala de grises o RGB acromático, con orientación EXIF ausente o identidad. Exige dimensiones compatibles con la imagen original y convierte los valores mayores o iguales a 128 en primer plano.
+- `ITKSNAP_LABEL_2`: admite volúmenes NIfTI-1 (`.nii` y `.nii.gz`). Verifica que las etiquetas decodificadas del dominio completo pertenezcan al conjunto {0, 1, 2}. Únicamente la etiqueta 2 representa primer plano.
+
+En 3D se comprueba la coincidencia de las dimensiones de trabajo, las afines RAS+ y las coordenadas físicas de las esquinas, utilizando la tolerancia geométrica de la entrada original. Se permiten permutaciones e inversiones de ejes compatibles, sin remuestreo ni interpolación.
+
+**Política de escalado NIfTI ratificada (PR #28).**
+
+El escalado NIfTI se admite únicamente cuando el lector puede
+aplicarlo de forma exacta y verificable, sin pérdida de precisión,
+y las etiquetas decodificadas pertenecen al conjunto permitido
+{0, 1, 2}.
+
+Esta política ha sido ratificada por el líder del proyecto.
+Se rechazan escalados que produzcan etiquetas incompatibles
+o cuya exactitud no pueda garantizarse.
+
+No se aplica normalización, interpolación ni remuestreo
+a las referencias.
+
+La referencia se recorta exactamente a la ROI y se devuelve como una máscara booleana mediante `AlignedReference`, conservando la geometría original, la política aplicada y la identidad SHA-256 del archivo de referencia.
+
+Se reutilizan los límites de recursos de los lectores existentes. Las incompatibilidades de referencia producen `InvalidReferenceError`; los excesos del presupuesto de lectura conservan `DECOMPRESSED_LIMIT`.
+
+La validación geométrica no demuestra por sí sola la correspondencia anatómica, procedencia o autorización de los archivos. La comprobación de asociación continúa siendo responsabilidad de Control.
+
+La referencia se utiliza exclusivamente para evaluación. No interviene en la selección de semillas, normalización, construcción del sistema lineal, resolución SOR ni reconstrucción de la máscara.
+
+La integración HTTP se verifica mediante una instancia de prueba con el proveedor real de Traducción, sin activar todavía el endpoint de evaluación en `main.py`.
+
 `ExportResult` existente: filename seguro, media_type y content bytes. CSV UTF-8 (`text/csv`) con columnas documentadas: run_id, system_id, mode, omega, rtol, atol, max_iterations, initialization, beta, threshold, status, stopping_threshold, sweeps, elapsed_seconds, iteration, residual, dice, iou y dominio; una fila por entrada de historial, o fila de diagnóstico con iteration/residual vacíos cuando no existe historial. Incluir metadatos ROI, semillas, versión de preparación/modelo y código cuando estén disponibles, en columnas JSON compactas escapadas correctamente. Ausencias como celdas vacías; nunca sustituir por cero. Identificadores técnicos no identificadores personales; impedir inyección de fórmulas CSV en campos externos. PNG de gráfica generada a partir del historial real, con eje iteración y residuo (escala lineal inicial para representar cero); advertencia en historial vacío. PNG de corte procesado conserva imagen original de vista y superposición solo dentro de ROI; identifica índice de corte k en 3D y ejecución en nombre/metadatos, no se denomina volumen a un corte. No exportar imagen segmentada válida de ejecución fallida. No es necesario exportar STL, NIfTI ni persistir archivos para RF-14 mínimo.
 
 
