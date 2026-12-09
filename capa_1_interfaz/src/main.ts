@@ -10,6 +10,8 @@ import {
   type ExecutionParameters,
 } from './features/ejecucion/executionController'
 import { RoiStore, projectRoi3DToAxialSlice } from './features/roi/roiManager'
+import { validExactRoi2D, validExactRoi3D } from './features/seleccion/numericSelection'
+import { NumericSelectionEditor } from './features/seleccion/numericSelectionEditor'
 import { SeedStore, projectSeeds3DToSlice, validateSeedSet } from './features/semillas/seedManager'
 import { KonvaSliceViewer } from './features/visor/KonvaSliceViewer'
 import { MeshPresentation } from './features/visor/meshPresentation'
@@ -93,6 +95,7 @@ function bootstrapApp(): void {
             <p id="nv-selection-summary" class="nv-muted" style="margin: 0.55rem 0 0;">
               Cargue una imagen para definir la ROI y marcar semillas.
             </p>
+            <details id="nv-exact-selection" style="margin-top:0.7rem;" hidden></details>
           </section>
 
           <section id="nv-3d-controls" class="nv-card" hidden>
@@ -290,6 +293,70 @@ function bootstrapApp(): void {
   const refConfirmed = mustGetElement<HTMLInputElement>(appRoot, '#nv-ref-confirmed')
   const refAuthorized = mustGetElement<HTMLInputElement>(appRoot, '#nv-ref-authorized')
 
+  const numericEditor = new NumericSelectionEditor(mustGetElement(appRoot, '#nv-exact-selection'), {
+    applyRoi(box, kMin, kMax) {
+      if (study === null || isBusy) return 'No hay estudio disponible o hay una operación activa.'
+      let removed: number
+      if (study.mode === '2d') {
+        if (!validExactRoi2D(box, study.width, study.height))
+          return 'ROI inválida: use enteros, límites exclusivos, dimensiones mínimas de 2 × 2 y hasta 4096 elementos.'
+        if (sameJson(roiStore.getRoi2D(), box)) return null
+        invalidateResultVisuals()
+        roiStore.restore2D(box)
+        removed = seedStore.pruneToRoi2D(box)
+      } else {
+        const roi = {
+          i_min: box.x_min,
+          i_max: box.x_max,
+          j_min: box.y_min,
+          j_max: box.y_max,
+          k_min: kMin,
+          k_max: kMax,
+        }
+        if (!validExactRoi3D(roi, study.width, study.height, study.depth))
+          return 'ROI 3D inválida: revise los seis límites enteros, el dominio y el máximo de 4096 elementos.'
+        if (sameJson(roiStore.getRoi3D(), roi)) return null
+        invalidateResultVisuals()
+        roiStore.restore3D(roi)
+        removed = seedStore.pruneToRoi3D(roi)
+        kMinInput.value = String(roi.k_min)
+        kMaxInput.value = String(roi.k_max)
+        if (study.activeSliceK < roi.k_min || study.activeSliceK >= roi.k_max) {
+          study.activeSliceK = roi.k_min
+          sliceSlider.value = String(roi.k_min)
+          refreshViewerFrame(false)
+        }
+      }
+      syncAnnotationsAndSummary()
+      setBanner(
+        `ROI actualizada. Semillas fuera de la nueva ROI eliminadas: ${removed}.`,
+        removed > 0 ? 'warning' : 'success',
+      )
+      return null
+    },
+    saveSeed(index, x, y, k, label) {
+      if (study === null || isBusy) return 'No hay estudio disponible o hay una operación activa.'
+      const accepted =
+        study.mode === '2d'
+          ? seedStore.saveExact2D(index, { x, y, label }, roiStore.getRoi2D())
+          : seedStore.saveExact3D(index, { i: x, j: y, k, label }, roiStore.getRoi3D())
+      if (!accepted)
+        return 'Semilla inválida: use enteros dentro de la ROI, sin duplicados y con al menos una incógnita y máximo 2048 semillas.'
+      invalidateResultVisuals()
+      syncAnnotationsAndSummary()
+      return null
+    },
+    removeSeed(index) {
+      if (study === null || isBusy) return 'No hay estudio disponible o hay una operación activa.'
+      const accepted =
+        study.mode === '2d' ? seedStore.removeExact2D(index) : seedStore.removeExact3D(index)
+      if (!accepted) return 'La semilla ya no existe.'
+      invalidateResultVisuals()
+      syncAnnotationsAndSummary()
+      return null
+    },
+  })
+
   function setBanner(
     message: string,
     tone: 'neutral' | 'success' | 'warning' | 'error' = 'neutral',
@@ -310,6 +377,20 @@ function bootstrapApp(): void {
   }
 
   function syncAnnotationsAndSummary(): void {
+    numericEditor.sync(
+      study === null
+        ? null
+        : {
+            studyKey: study,
+            mode: study.mode,
+            activeSliceK: study.activeSliceK,
+            kMin: kMinInput.valueAsNumber,
+            kMax: kMaxInput.valueAsNumber,
+            roi: study.mode === '2d' ? roiStore.getRoi2D() : roiStore.getRoi3D(),
+            seeds: study.mode === '2d' ? seedStore.getSeeds2D() : seedStore.getSeeds3D(),
+            busy: isBusy,
+          },
+    )
     appRoot
       .querySelectorAll<HTMLInputElement | HTMLButtonElement>(
         '#nv-kmin-input, #nv-kmax-input, #nv-undo-seed-btn, #nv-clear-sel-btn, #nv-beta-input, #nv-threshold-input, #nv-omega-input, #nv-maxiter-input, #nv-rtol-input, #nv-atol-input',
@@ -945,8 +1026,8 @@ function bootstrapApp(): void {
     const updated = roiStore.updateRoi3DSliceRange(min, max, study.depth)
     if (updated !== null) {
       seedStore.pruneToRoi3D(updated)
-      syncAnnotationsAndSummary()
     }
+    syncAnnotationsAndSummary()
   }
   kMinInput.addEventListener('change', handleKRangeChange)
   kMaxInput.addEventListener('change', handleKRangeChange)
