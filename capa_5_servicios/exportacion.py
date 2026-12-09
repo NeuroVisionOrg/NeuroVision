@@ -108,9 +108,19 @@ def _campos_csv(data: NumericExportData) -> dict[str, object]:
 
 
 def exportar_numerico(data: NumericExportData, *, max_bytes: int) -> ExportResult:
-    """Escribe una fila por residuo y una fila diagnóstica si el historial está vacío."""
+    """Exporta el historial residual con las semillas solo en la primera fila.
+
+    La columna seeds vacía en las filas posteriores representa la misma
+    selección de semillas de la ejecución, no una selección vacía.
+    """
     columnas = _campos_csv(data)
     valores = tuple(_texto_seguro(valor) for valor in columnas.values())
+
+    # Las semillas pertenecen a toda la ejecución y solo se escriben una vez.
+    valores_sin_semillas = tuple(
+        "" if nombre == "seeds" else valor for nombre, valor in zip(columnas, valores, strict=True)
+    )
+
     with _SalidaLimitada(max_bytes) as salida, StringIO(newline="") as linea:
         escritor = csv.writer(linea)
 
@@ -122,8 +132,12 @@ def exportar_numerico(data: NumericExportData, *, max_bytes: int) -> ExportResul
             salida.write(linea.getvalue().encode("utf-8"))
 
         escribir((*columnas, "iteration", "residual"))
+
         for indice, residuo in enumerate(data.diagnostic.residual_history):
-            escribir((*valores, indice, residuo))
+            campos = valores if indice == 0 else valores_sin_semillas
+            escribir((*campos, indice, residuo))
+
         if not data.diagnostic.residual_history:
             escribir((*valores, None, None))
+
         return ExportResult(f"diagnostico-{data.run_id}.csv", "text/csv", salida.getvalue())

@@ -2,7 +2,7 @@
 
 import csv
 import json
-from dataclasses import replace
+from dataclasses import asdict, replace
 from io import BytesIO, StringIO
 from uuid import UUID
 
@@ -187,6 +187,20 @@ def test_csv_historial_limites_y_texto_externo():
     assert filas[0]["dice"] == ""
     assert filas[0]["preparation_version"] == "' =1+2"
     assert json.loads(filas[0]["roi"])["x_max"] == 2
+
+    # SV-AUD-01: conservar las semillas completas en la primera fila.
+    semillas_esperadas = json.loads(json.dumps(asdict(data.selection[1])))
+    assert json.loads(filas[0]["seeds"]) == semillas_esperadas
+
+    # Las filas posteriores no deben repetir las semillas.
+    assert all(fila["seeds"] == "" for fila in filas[1:])
+
+    # Las demás columnas deben conservar sus valores.
+    for fila in filas[1:]:
+        for columna in filas[0]:
+            if columna not in {"seeds", "iteration", "residual"}:
+                assert fila[columna] == filas[0][columna]
+
     with pytest.raises(ExportLimitError):
         servicios.exportar_numerico(data, max_bytes=len(archivo.content) - 1)
 
@@ -208,3 +222,82 @@ def test_csv_fallo_sin_historial():
     )
     (fila,) = csv.DictReader(StringIO(salida.content.decode()))
     assert (fila["iteration"], fila["residual"], fila["failure_code"]) == ("", "", "INICIAL")
+    # Incluso sin historial, la fila diagnóstica conserva las semillas.
+    semillas_esperadas = json.loads(json.dumps(asdict(data.selection[1])))
+    assert json.loads(fila["seeds"]) == semillas_esperadas
+
+
+def test_csv_estres_sv_aud_01():
+    """Valida 2048 semillas y 2001 residuos dentro del presupuesto de 4 MiB."""
+    data = resumen()
+    limite = 4 * 1024 * 1024
+
+    # Construir una ROI con espacio suficiente para todas las semillas.
+    roi = ROISelection(0, 0, 64, 64)
+
+    # Generar 2048 semillas únicas de ambas clases.
+    semillas = SeedSelection(
+        tuple(
+            Seed(
+                indice % 64,
+                indice // 64,
+                SeedLabel.FOREGROUND if indice % 2 == 0 else SeedLabel.BACKGROUND,
+            )
+            for indice in range(2048)
+        )
+    )
+
+    # Simular un historial de 2000 barridos y el residuo inicial.
+    historial = tuple(1.0 / (indice + 1) for indice in range(2001))
+
+    diag = replace(
+        data.diagnostic,
+        residual_history=historial,
+        initial_residual=historial[0],
+        final_residual=historial[-1],
+        iterations=2000,
+        sweeps=2000,
+        max_iterations=2000,
+        status=SolverStatus.MAX_ITERATIONS,
+        failure_code=None,
+        failed_at_sweep=None,
+    )
+
+    data = replace(
+        data,
+        selection=(roi, semillas),
+        diagnostic=diag,
+        reconstruction_status="NOT_RUN",
+    )
+
+    # Exportar utilizando el presupuesto real de 4 MiB.
+    archivo = servicios.exportar_numerico(data, max_bytes=limite)
+
+    # Comprobar que el archivo no supera el límite.
+    assert 0 < len(archivo.content) <= limite
+
+    filas = list(csv.DictReader(StringIO(archivo.content.decode("utf-8"))))
+
+    # Conservar las 2001 entradas del historial.
+    assert len(filas) == 2001
+    assert [int(fila["iteration"]) for fila in filas] == list(range(2001))
+    assert [float(fila["residual"]) for fila in filas] == list(historial)
+
+    # Conservar las 2048 semillas completas y en el mismo orden.
+    semillas_esperadas = json.loads(json.dumps(asdict(semillas)))
+    assert json.loads(filas[0]["seeds"]) == semillas_esperadas
+
+    # Evitar la repetición de semillas en las siguientes 2000 filas.
+    assert all(fila["seeds"] == "" for fila in filas[1:])
+
+    # Comprobar que las demás columnas permanecen intactas.
+    for fila in filas[1:]:
+        for columna in filas[0]:
+            if columna not in {"seeds", "iteration", "residual"}:
+                assert fila[columna] == filas[0][columna]
+
+    # Verificar que la protección del presupuesto sigue funcionando.
+    with pytest.raises(ExportLimitError):
+        servicios.exportar_numerico(data, max_bytes=len(archivo.content) - 1)
+
+    print(f"\nCSV de estrés: {len(archivo.content):,} bytes")
