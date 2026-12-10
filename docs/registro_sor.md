@@ -1,47 +1,72 @@
-# Registro de SOR por tamaño: iteraciones, error final y tiempo (PF-02)
+# Registro experimental de SOR por tamaño (PF-02)
 
-Prueba de escalamiento del plan de pruebas para el método elegido, SOR con omega = 1.8.
-Usa el fantoma FX-05 en 3D (8, 16 y 32 de lado) y su versión 2D (32 y 64 de lado). Son
-imágenes sintéticas, no resonancias reales.
+Contribución aislada de Métodos Numéricos a PF-02. No representa una
+medición integral del transporte, la aplicación HTTP ni el navegador.
 
-Reproducir desde la raíz del repositorio (tarda unos 5 minutos):
+## Identidad de los fantomas
+
+Se utilizan variantes experimentales de FX-05, denominadas FX-05-V.
+En 3D se fijan ocho semillas centrales de primer plano y todas las
+caras exteriores como fondo. En 2D se fijan cuatro semillas centrales
+y el borde exterior como fondo. El contraste interior/exterior es
+1/0 y beta = ln(100).
+
+Los fixtures oficiales FX-05-8 y FX-05-16 de aceptación usan una
+única semilla de primer plano. Por tanto, sus sistemas lineales no son
+idénticos a los de este registro.
+
+## Límites del experimento
+
+El caso 32^3 contiene 32768 elementos, 5776 semillas y 26992 incógnitas.
+Excede los límites actuales de ROI (4096), semillas (2048) e incógnitas
+(4094) del piloto web. Se ejecuta exclusivamente como ensayo aislado
+del solver y no justifica ampliar los presupuestos del producto.
+
+## Interpretación matemática
+
+Se registra el residuo verdadero en norma 2 y el error máximo
+en norma infinito frente a spsolve. Ambas cantidades son distintas;
+su relación depende de la matriz del sistema.
+
+Un error pequeño no garantiza una clasificación idéntica a umbral 0.5.
+Se comparan las máscaras completas, incluidas las incógnitas, y se
+registra el número de discrepancias. Una coincidencia frente a spsolve
+no constituye una validación anatómica ni clínica.
+
+El margen mínimo es la menor distancia de las probabilidades de
+referencia al umbral. Si el error máximo es estrictamente menor
+que ese margen, la clasificación de las incógnitas coincide.
+
+Omega 1.8 es un valor experimental, no un óptimo universal ni una
+modificación del valor predeterminado de NeuroVision.
+
+## Protocolo de reproducción
+
+Desde la raíz del repositorio:
 
 ```bash
-python -m scripts.registro_sor
+python -m scripts.registro_sor --salida registro.md --salida-json registro.json
 ```
 
-Las iteraciones y el error no dependen del equipo; los tiempos sí. Código medido: commit
-ff9a116 de la rama feat/methods-registro.
+Guardar el SHA exacto del código medido, la configuración, el entorno,
+el modelo de CPU y los resultados completos fuera del repositorio.
 
-## Qué se registra
+Para omega 1.8 se registra la mediana y el rango de tres ejecuciones
+tras un calentamiento. Para omega 1.0 se realiza una sola medición.
+La comparación de tiempos tiene esta limitación metodológica.
 
-1. Iteraciones: barridos completos de SOR hasta cumplir ||b - Ax|| <= max(atol, rtol * ||b||).
-2. Error final: mayor diferencia entre la solución de SOR y la de spsolve, que solo se usa
-   como referencia para medir.
-3. Tiempo: solo el del solver, sin construir el sistema. Mediana y rango de 3 medidas.
-4. Memoria: pico de tracemalloc durante una ejecución (solo memoria de Python).
+El pico de tracemalloc corresponde a las asignaciones rastreadas,
+no al RSS total del proceso ni necesariamente a toda la memoria nativa.
 
-## Conclusiones
+## Registro histórico de Jennifer
 
-1. Con omega 1.8, SOR convergió en los 5 tamaños, con el residuo por debajo del umbral en
-   todos. El error final frente a spsolve fue como máximo 2.3e-5 en 2D y 9.2e-6 en 3D.
-2. Iteraciones con omega 1.8: 125 en 2D 32x32 y 599 en 2D 64x64; 64 en 3D 8x8x8, 65 en
-   16x16x16 y 477 en 32x32x32.
-3. Tiempo con omega 1.8: de 0.008 s (8x8x8) a 8.3 s (32x32x32). De 16x16x16 a 32x32x32 hay
-   10 veces más incógnitas y 7 veces más iteraciones, y el tiempo creció unas 74 veces.
-4. Memoria pico: 17.1 MiB en el caso más grande.
-5. Con omega 1.0 (Gauss-Seidel), SOR necesitó muchas más iteraciones (1301 contra 125 en
-   2D 32x32 y 790 contra 65 en 3D 16x16x16) y no alcanzó a converger en 2000 barridos en
-   2D 64x64 ni en 3D 32x32x32. La relajación con omega 1.8 es la que hace viable el método
-   en los casos grandes.
-6. El error final es un poco mayor que el residuo final, porque el criterio de parada
-   controla el residuo y no el error. Un error de 1e-5 no cambia la segmentación con
-   umbral 0.5.
-7. Son solo cinco fantomas sintéticos y omega 1.8 no se ajustó para cada tamaño. No se
-   generaliza una relación entre tamaño, iteraciones y omega óptimo; debe confirmarse con
-   los sistemas reales que construya Traducción.
+Mediciones anteriores a R1, correspondientes al commit
+`ff9a1160018989b43a4eda8923ab35f266036dc9`.
 
-## Resultados medidos
+Se conservan los datos originales como evidencia histórica. Todavía
+no incluyen discrepancias de máscaras ni margen mínimo. No se
+presentan como resultados de la revisión R1.
+
 
 Entorno: Windows-11-10.0.26200-SP0, AMD64. Python 3.13.3, NumPy 2.5.5, SciPy 1.18.1.
 
