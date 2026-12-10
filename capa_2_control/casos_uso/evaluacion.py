@@ -183,11 +183,7 @@ def evaluar_resultado(
         origin.data.geometry,
         request.result.roi,
         request.reference_policy,
-        limits=DataReadLimits(
-            max_decompressed_bytes=limits.max_decompressed_bytes,
-            max_axis_length=limits.max_axis_length,
-            max_domain_elements=limits.max_domain_elements,
-        ),
+        limits=limits.limites_lectura(origin.data.geometry.mode),
     )
     _validar_referencia(reference, request, origin.data.geometry, limits)
     metrics = operations.services.calcular_metricas(request.result.mask, reference)

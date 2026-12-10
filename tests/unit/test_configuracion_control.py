@@ -5,10 +5,12 @@ from dataclasses import asdict, replace
 import pytest
 
 from capa_2_control.configuracion import (
+    limites_perfil_real_2d,
     limites_piloto_sintetico,
     validar_coherencia_perfil_piloto,
 )
 from capa_2_control.recursos import ResourceCode, ResourceLimitError
+from contratos.geometria import InputMode
 
 _MIB = 1024**2
 
@@ -80,3 +82,59 @@ def test_perfil_reserva_margen_para_un_arreglo_base64() -> None:
     assert limits.max_response_bytes - base64_bytes == 1_398_100
     limits.validar_arreglo(limits.max_array_bytes)
     limits.validar_respuesta(base64_bytes)
+
+
+def test_perfil_real_2d_conserva_presupuestos_comunes() -> None:
+    base = limites_piloto_sintetico()
+    profile = limites_perfil_real_2d()
+
+    assert {key: getattr(profile, key) for key in asdict(base)} == asdict(base)
+
+    assert profile.limites_lectura(InputMode.THREE_D) == base.limites_lectura(InputMode.THREE_D)
+
+    read = profile.limites_lectura(InputMode.TWO_D)
+    assert read.max_axis_length == 512
+    assert read.max_domain_elements == 262_144
+    assert read.max_decompressed_bytes == base.max_decompressed_bytes
+
+
+@pytest.mark.parametrize(
+    "shape",
+    [(512, 512), (128, 2, 2), (32, 32, 32)],
+)
+def test_perfil_real_admite_formas_validas(shape: tuple[int, ...]) -> None:
+    limites_perfil_real_2d().validar_forma(shape)
+
+
+@pytest.mark.parametrize(
+    "shape",
+    [(513, 1), (1, 513), (129, 2, 2), (33, 32, 32)],
+)
+def test_perfil_real_conserva_fronteras(shape: tuple[int, ...]) -> None:
+    with pytest.raises(ResourceLimitError) as error:
+        limites_perfil_real_2d().validar_forma(shape)
+
+    assert error.value.code == ResourceCode.DECOMPRESSED_LIMIT
+
+
+def test_perfil_real_conserva_limite_roi() -> None:
+    profile = limites_perfil_real_2d()
+    profile.validar_roi(4096, 2)
+
+    with pytest.raises(ResourceLimitError) as error:
+        profile.validar_roi(4097, 2)
+
+    assert error.value.code == ResourceCode.ROI_LIMIT
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["max_axis_length_2d", "max_domain_elements_2d"],
+)
+@pytest.mark.parametrize("value", [0, -1, True])
+def test_perfil_real_rechaza_limites_invalidos(
+    field: str,
+    value: object,
+) -> None:
+    with pytest.raises(ValueError, match=field):
+        replace(limites_perfil_real_2d(), **{field: value})

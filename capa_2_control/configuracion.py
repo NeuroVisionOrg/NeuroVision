@@ -1,6 +1,8 @@
 """Configuracion explicita del piloto sintetico; no son limites de produccion."""
 
-from capa_2_control.recursos import ResourceLimits
+from dataclasses import asdict, replace
+
+from capa_2_control.recursos import ResourceLimits, ResourceLimits2D
 
 _MIB = 1024**2
 
@@ -59,3 +61,23 @@ def limites_piloto_sintetico() -> ResourceLimits:
     )
     validar_coherencia_perfil_piloto(limits)
     return limits
+
+
+def limites_perfil_real_2d() -> ResourceLimits2D:
+    """Perfil optativo evaluado con dominios sinteticos de 512 por 512."""
+    base = limites_piloto_sintetico()
+    expanded = replace(
+        base,
+        max_axis_length=512,
+        max_domain_elements=262_144,
+    )
+    validar_coherencia_perfil_piloto(expanded)
+
+    if expanded.max_domain_elements > expanded.max_axis_length**2:
+        raise ValueError("dominio 2D incompatible con longitud de eje")
+
+    return ResourceLimits2D(
+        **asdict(base),
+        max_axis_length_2d=expanded.max_axis_length,
+        max_domain_elements_2d=expanded.max_domain_elements,
+    )
