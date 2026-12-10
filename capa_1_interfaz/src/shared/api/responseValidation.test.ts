@@ -8,7 +8,7 @@ import {
   isReconstructed3D,
   toRunSnapshot,
 } from './neurovisionApi'
-import { parseMetrics, parseRun } from './responseValidation'
+import { parseMetrics, parsePreview, parseRun } from './responseValidation'
 
 function fixture(mode: InputMode) {
   const common = {
@@ -427,4 +427,108 @@ describe('transporte de evaluación y exportación HTTP v2', () => {
       expect(snapshot).toEqual(saved)
     })
   }
+})
+
+function previewFixture(mode: InputMode, dims: readonly number[]) {
+  const { result } = fixture(mode)
+  const elements = dims.reduce((a, b) => a * b, 1)
+
+  return {
+    contract_version: '2',
+    input_id: result.input_id,
+    preparation_version: result.preparation_version,
+    geometry: {
+      ...result.geometry,
+      original_shape: [...dims],
+      work_shape: [...dims],
+    },
+    view: {
+      dtype: 'uint8',
+      shape: [...dims],
+      order: 'C',
+      encoding: 'base64',
+      data: btoa('\x00'.repeat(elements)),
+    },
+    display_min: 0,
+    display_max: 255,
+    warnings: [],
+  }
+}
+
+describe('compatibilidad con el perfil real 2D', () => {
+  it.each([
+    [128, 128],
+    [256, 256],
+    [512, 512],
+    [512, 256],
+  ])('admite previsualizacion 2D de %i por %i', (height, width) => {
+    const dims = [height, width]
+    const preview = previewFixture('2d', dims)
+
+    expect(parsePreview(preview, '2d').geometry.work_shape).toEqual(dims)
+  })
+
+  it.each([
+    [513, 1],
+    [1, 513],
+  ])('rechaza dominio 2D fuera del limite: %i por %i', (height, width) => {
+    const preview = previewFixture('2d', [height, width])
+
+    expect(() => parsePreview(preview, '2d')).toThrow('work_shape')
+  })
+
+  it.each([
+    [128, 2, 2],
+    [32, 32, 32],
+  ])('conserva dominio 3D permitido: %i por %i por %i', (i, j, k) => {
+    const dims = [i, j, k]
+    const preview = previewFixture('3d', dims)
+
+    expect(parsePreview(preview, '3d').geometry.work_shape).toEqual(dims)
+  })
+
+  it.each([
+    [129, 2, 2],
+    [33, 32, 32],
+  ])('rechaza dominio 3D excesivo: %i por %i por %i', (i, j, k) => {
+    const dims = [i, j, k]
+    const preview = previewFixture('3d', dims)
+
+    expect(() => parsePreview(preview, '3d')).toThrow('work_shape')
+  })
+
+  it('rechaza geometria original 3D fuera del presupuesto', () => {
+    const preview = previewFixture('3d', [2, 2, 2])
+
+    preview.geometry.original_shape = [129, 2, 2]
+
+    expect(() => parsePreview(preview, '3d')).toThrow('original_shape')
+  })
+
+  it('acepta un resultado 2D sobre 512 por 512 con ROI acotada', () => {
+    const { request, result } = fixture('2d')
+
+    if (request.mode !== '2d') throw new Error('Fixture incompatible')
+
+    const expanded: SegmentRequest = {
+      ...request,
+      work_shape: [512, 512],
+    }
+
+    const response = {
+      ...result,
+      geometry: {
+        ...result.geometry,
+        original_shape: [512, 512],
+        work_shape: [512, 512],
+      },
+    }
+
+    const parsed = parseRun(response, expanded)
+
+    expect(parsed.solver.status).toBe('CONVERGED')
+    expect(parsed.geometry.work_shape).toEqual([512, 512])
+    expect(parsed.reconstruction.mask?.shape).toEqual([2, 2])
+    expect(toRunSnapshot(parsed).geometry.work_shape).toEqual([512, 512])
+  })
 })
