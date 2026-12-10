@@ -102,11 +102,16 @@ function geometry(value: unknown, mode: InputMode): number[] {
   const work = shape(g.work_shape, rank)
   const original = shape(g.original_shape, rank)
   text(g.source_format, 'geometry.source_format')
-  // Current synthetic-pilot budgets, not new production limits.
-  requireValue(
-    work.every((n) => n <= 128) && work.reduce((a, b) => a * b, 1) <= 32768,
-    'work_shape fuera del perfil piloto',
-  )
+  // Upper transport bounds for the supported profiles.
+  // The backend remains the authority for actual admission.
+  const maxAxis = mode === '2d' ? 512 : 128
+  const maxElements = mode === '2d' ? 262144 : 32768
+
+  const withinBudget = (dims: readonly number[]): boolean =>
+    dims.every((n) => n <= maxAxis) && dims.reduce((a, b) => a * b, 1) <= maxElements
+
+  requireValue(withinBudget(work), 'work_shape fuera del perfil admitido')
+  requireValue(withinBudget(original), 'original_shape fuera del perfil admitido')
   if (mode === '2d') requireValue(sameJson(work, original), 'geometry 2D')
   else {
     requireValue(g.units === 'mm' && sameJson(g.axis_codes, ['R', 'A', 'S']), 'geometry RAS+')
