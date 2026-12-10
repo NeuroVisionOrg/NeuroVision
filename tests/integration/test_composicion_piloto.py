@@ -123,11 +123,14 @@ def test_rutas_publicadas():
     assert "/api/v1/previsualizar" in paths
     assert "/api/v1/segmentar" in paths
     assert "/api/v1/exportar" in paths
-    assert "/api/v1/evaluar" not in paths
+    assert "/api/v1/evaluar" in paths
 
     with TestClient(app) as client:
         assert client.get("/api/v1/health").status_code == 200
-        assert client.post("/api/v1/evaluar").status_code == 404
+        response = client.post("/api/v1/evaluar")
+        assert response.status_code == 400
+        assert response.json()["error"]["code"] == "MALFORMED_REQUEST"
+        assert response.headers["cache-control"] == "no-store"
 
 
 @pytest.mark.parametrize("mode", ["2d", "3d"])
