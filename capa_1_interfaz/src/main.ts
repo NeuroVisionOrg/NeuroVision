@@ -10,7 +10,11 @@ import {
   type ExecutionParameters,
 } from './features/ejecucion/executionController'
 import { RoiStore, projectRoi3DToAxialSlice } from './features/roi/roiManager'
-import { validExactRoi2D, validExactRoi3D } from './features/seleccion/numericSelection'
+import {
+  MAX_ROI_ELEMENTS,
+  validExactRoi2D,
+  validExactRoi3D,
+} from './features/seleccion/numericSelection'
 import { NumericSelectionEditor } from './features/seleccion/numericSelectionEditor'
 import { SeedStore, projectSeeds3DToSlice, validateSeedSet } from './features/semillas/seedManager'
 import { KonvaSliceViewer } from './features/visor/KonvaSliceViewer'
@@ -296,7 +300,7 @@ function bootstrapApp(): void {
       let removed: number
       if (study.mode === '2d') {
         if (!validExactRoi2D(box, study.width, study.height))
-          return 'ROI inválida: use enteros, límites exclusivos, dimensiones mínimas de 2 × 2 y hasta 4096 elementos.'
+          return `ROI inválida: use enteros, límites exclusivos, dimensiones mínimas de 2 × 2 y hasta ${MAX_ROI_ELEMENTS} elementos.`
         if (sameJson(roiStore.getRoi2D(), box)) return null
         invalidateResultVisuals()
         roiStore.restore2D(box)
@@ -311,7 +315,7 @@ function bootstrapApp(): void {
           k_max: kMax,
         }
         if (!validExactRoi3D(roi, study.width, study.height, study.depth))
-          return 'ROI 3D inválida: revise los seis límites enteros, el dominio y el máximo de 4096 elementos.'
+          return `ROI 3D inválida: revise los seis límites enteros, el dominio y el máximo de ${MAX_ROI_ELEMENTS} elementos.`
         if (sameJson(roiStore.getRoi3D(), roi)) return null
         invalidateResultVisuals()
         roiStore.restore3D(roi)
@@ -427,14 +431,17 @@ function bootstrapApp(): void {
           : `ROI: [${roi.x_min}, ${roi.x_max}) × [${roi.y_min}, ${roi.y_max})`
       selectionSummary.textContent = `${roiText} · ${seedStatus.message}`
       const elements = roi === null ? 0 : (roi.x_max - roi.x_min) * (roi.y_max - roi.y_min)
-      if (elements > 4096 || seeds.length > 2048 || (roi !== null && seeds.length >= elements))
-        selectionSummary.textContent +=
-          ' · Selección fuera de límites: ROI ≤4096, semillas ≤2048 y al menos una incógnita.'
+      if (
+        elements > MAX_ROI_ELEMENTS ||
+        seeds.length > 2048 ||
+        (roi !== null && seeds.length >= elements)
+      )
+        selectionSummary.textContent += ` · Selección fuera de límites: ROI ≤${MAX_ROI_ELEMENTS}, semillas ≤2048 y al menos una incógnita.`
       runBtn.disabled =
         isBusy ||
         roi === null ||
         !seedStatus.isValid ||
-        elements > 4096 ||
+        elements > MAX_ROI_ELEMENTS ||
         seeds.length > 2048 ||
         seeds.length >= elements
       return
@@ -461,14 +468,17 @@ function bootstrapApp(): void {
       roi3d === null
         ? 0
         : (roi3d.i_max - roi3d.i_min) * (roi3d.j_max - roi3d.j_min) * (roi3d.k_max - roi3d.k_min)
-    if (elements > 4096 || seeds3d.length > 2048 || (roi3d !== null && seeds3d.length >= elements))
-      selectionSummary.textContent +=
-        ' · Selección fuera de límites: ROI ≤4096, semillas ≤2048 y al menos una incógnita.'
+    if (
+      elements > MAX_ROI_ELEMENTS ||
+      seeds3d.length > 2048 ||
+      (roi3d !== null && seeds3d.length >= elements)
+    )
+      selectionSummary.textContent += ` · Selección fuera de límites: ROI ≤${MAX_ROI_ELEMENTS}, semillas ≤2048 y al menos una incógnita.`
     runBtn.disabled =
       isBusy ||
       roi3d === null ||
       !seedStatus.isValid ||
-      elements > 4096 ||
+      elements > MAX_ROI_ELEMENTS ||
       seeds3d.length > 2048 ||
       seeds3d.length >= elements
   }

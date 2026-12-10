@@ -10,6 +10,7 @@ from capa_2_control.casos_uso.ejecucion_segmentacion import OperacionesSegmentac
 from capa_2_control.casos_uso.evaluacion import EvaluationOperations
 from capa_2_control.casos_uso.exportacion import ProcessedExportOperations
 from capa_2_control.configuracion import (
+    limites_perfil_demostracion,
     limites_perfil_real_2d,
     limites_piloto_sintetico,
 )
@@ -52,6 +53,11 @@ def _crear_app(limits: ResourceLimits) -> FastAPI:
 def crear_app_perfil_real_2d() -> FastAPI:
     """Activa exclusivamente la ampliacion del dominio 2D."""
     return _crear_app(limites_perfil_real_2d())
+
+
+def crear_app_perfil_demostracion() -> FastAPI:
+    """Activa el perfil optativo con ROI ampliada en ambos modos."""
+    return _crear_app(limites_perfil_demostracion())
 
 
 app = _crear_app(limites_piloto_sintetico())
