@@ -1,0 +1,294 @@
+import { describe, expect, it } from 'vitest'
+
+import type { EvaluationRequest, InputMode, SegmentRequest } from '../types/contracts'
+
+import { isReconstructed2D, toRunSnapshot } from './neurovisionApi'
+import { parseMetrics, parseRun } from './responseValidation'
+
+function fixture(mode: InputMode) {
+  const common = {
+    contract_version: '2' as const,
+    request_id: '11111111-1111-1111-1111-111111111111',
+    input_id: 'a'.repeat(64),
+    preparation_version: 'v1',
+    model: { beta: 0, threshold: 0.5 },
+    solver: { omega: 1.2, rtol: 1e-6, atol: 1e-10, max_iterations: 2000 },
+  }
+  const request: SegmentRequest =
+    mode === '2d'
+      ? {
+          ...common,
+          mode: '2d',
+          work_shape: [2, 2],
+          roi: { x_min: 0, y_min: 0, x_max: 2, y_max: 2 },
+          seeds: [
+            { x: 0, y: 0, label: 'foreground' },
+            { x: 1, y: 1, label: 'background' },
+          ],
+        }
+      : {
+          ...common,
+          mode: '3d',
+          work_shape: [2, 2, 2],
+          roi: { i_min: 0, j_min: 0, k_min: 0, i_max: 2, j_max: 2, k_max: 2 },
+          seeds: [
+            { i: 0, j: 0, k: 0, label: 'foreground' },
+            { i: 1, j: 1, k: 1, label: 'background' },
+          ],
+        }
+  const identity = [
+    [1, 0, 0, 0],
+    [0, 1, 0, 0],
+    [0, 0, 1, 0],
+    [0, 0, 0, 1],
+  ]
+  const geometry =
+    mode === '2d'
+      ? {
+          mode,
+          original_shape: [2, 2],
+          work_shape: [2, 2],
+          source_format: 'PNG',
+        }
+      : {
+          mode,
+          original_shape: [2, 2, 2],
+          work_shape: [2, 2, 2],
+          source_format: 'NIFTI',
+          H_original: identity,
+          H_work: identity,
+          T_work_to_original: identity,
+          spacing_mm: [1, 1, 1],
+          units: 'mm',
+          axis_codes: ['R', 'A', 'S'],
+          affine_source: 'sform',
+        }
+  const mask = {
+    dtype: 'uint8',
+    shape: request.work_shape,
+    order: 'C',
+    encoding: 'base64',
+    data: mode === '2d' ? 'AQAAAA==' : 'AQAAAAAAAAA=',
+  }
+  const mesh =
+    mode === '2d'
+      ? {
+          status: 'NOT_APPLICABLE',
+          reason: null,
+          vertices: null,
+          faces: null,
+          frame: null,
+          units: null,
+          warnings: [],
+        }
+      : {
+          status: 'PARTIAL',
+          reason: null,
+          frame: 'RAS+',
+          units: 'mm',
+          warnings: [],
+          vertices: {
+            dtype: 'float32_le',
+            shape: [3, 3],
+            order: 'C',
+            encoding: 'base64',
+            data: 'AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA',
+          },
+          faces: {
+            dtype: 'uint32_le',
+            shape: [1, 3],
+            order: 'C',
+            encoding: 'base64',
+            data: 'AAAAAAEAAAACAAAA',
+          },
+        }
+  const result = {
+    contract_version: '2',
+    request_id: request.request_id,
+    input_id: request.input_id,
+    preparation_version: request.preparation_version,
+    run_id: '22222222-2222-2222-2222-222222222222',
+    system_id: 'b'.repeat(64),
+    geometry,
+    roi: request.roi,
+    seeds: request.seeds,
+    effective_model: {
+      ...request.model,
+      connectivity: mode === '2d' ? 4 : 6,
+      boundary_policy: 'roi_only_v1',
+      weight_policy: 'intensity_exponential_v1',
+      normalization_policy: 'roi_minmax_v1',
+      probability_atol: 0,
+    },
+    effective_solver: {
+      ...request.solver,
+      method: 'sor',
+      initialization: 'zero',
+      stopping_threshold: 1e-6,
+    },
+    normalization_record: {
+      minimum: 0,
+      maximum: 1,
+      policy: 'roi_minmax_v1',
+      constant_intensity: false,
+    },
+    solver: {
+      method: 'sor',
+      status: 'CONVERGED',
+      iterations: 1,
+      sweeps: 1,
+      initial_residual: 1,
+      final_residual: 1e-8,
+      residual_history: [1, 1e-8],
+      elapsed_seconds: 0.01,
+      omega_used: request.solver.omega,
+      rtol: request.solver.rtol,
+      atol: request.solver.atol,
+      max_iterations: request.solver.max_iterations,
+      stopping_threshold: 1e-6,
+      initialization: 'zero',
+      failure_code: null,
+      failed_at_sweep: null,
+    },
+    reconstruction: {
+      status: 'OK',
+      mask,
+      boundary_mask: mode === '2d' ? mask : null,
+      touches_boundary: true,
+      warnings: [],
+    },
+    mesh,
+    graph: { status: 'UNAVAILABLE', reason: 'GRAPH_UNAVAILABLE', png_base64: null },
+    errors: [],
+    warnings: [],
+  }
+  return { request, result }
+}
+
+describe('regresiones del contrato de ejecución HTTP v2', () => {
+  for (const mode of ['2d', '3d'] as const) {
+    it(`acepta un resultado coherente ${mode} y rechaza identidad o configuración ajena`, () => {
+      const { request, result } = fixture(mode)
+      expect(parseRun(result, request).solver.status).toBe('CONVERGED')
+      expect(() => parseRun({ ...result, request_id: 'otro' }, request)).toThrow('identidad')
+      expect(() =>
+        parseRun(
+          { ...result, effective_solver: { ...result.effective_solver, omega: 1.9 } },
+          request,
+        ),
+      ).toThrow('omega')
+    })
+    it(`rechaza historial inconsistente y máscara no binaria ${mode}`, () => {
+      const { request, result } = fixture(mode)
+      expect(() =>
+        parseRun({ ...result, solver: { ...result.solver, residual_history: [1] } }, request),
+      ).toThrow('historial')
+      const mask = {
+        ...result.reconstruction.mask,
+        data: mode === '2d' ? 'AgAAAA==' : 'AgAAAAAAAAA=',
+      }
+      expect(() =>
+        parseRun({ ...result, reconstruction: { ...result.reconstruction, mask } }, request),
+      ).toThrow('mascara binaria')
+    })
+  }
+  it('acepta un fallo de malla 3D sin invalidar la reconstrucción', () => {
+    const { request, result } = fixture('3d')
+    const mesh = {
+      status: 'FAILED',
+      reason: 'MESH_GENERATION_FAILED',
+      vertices: null,
+      faces: null,
+      frame: null,
+      units: null,
+      warnings: [],
+    }
+    const parsed = parseRun({ ...result, mesh }, request)
+    expect(parsed.reconstruction.status).toBe('OK')
+    expect(parsed.mesh.status).toBe('FAILED')
+    expect(toRunSnapshot(parsed).reconstruction.status).toBe('OK')
+  })
+  it('rechaza una superficie completa cuando la región toca el límite de ROI', () => {
+    const { request, result } = fixture('3d')
+    expect(() => parseRun({ ...result, mesh: { ...result.mesh, status: 'OK' } }, request)).toThrow(
+      'mesh marco',
+    )
+  })
+  it('no admite máscara válida de una ejecución no convergente', () => {
+    const { request, result } = fixture('2d')
+    const short: SegmentRequest = { ...request, solver: { ...request.solver, max_iterations: 1 } }
+    const failed = {
+      ...result,
+      effective_solver: { ...result.effective_solver, max_iterations: 1 },
+      solver: {
+        ...result.solver,
+        status: 'MAX_ITERATIONS',
+        max_iterations: 1,
+        final_residual: 0.1,
+        residual_history: [1, 0.1],
+      },
+    }
+    expect(() => parseRun(failed, short)).toThrow('reconstruction OK')
+    expect(
+      parseRun(
+        {
+          ...failed,
+          reconstruction: {
+            status: 'NOT_RUN',
+            mask: null,
+            boundary_mask: null,
+            touches_boundary: null,
+            warnings: [],
+          },
+        },
+        short,
+      ).solver.status,
+    ).toBe('MAX_ITERATIONS')
+  })
+})
+
+describe('regresiones del contrato de métricas HTTP v2', () => {
+  it('acepta métricas vinculadas a la ejecución y rechaza identidad o valores inválidos', () => {
+    const { request, result } = fixture('2d')
+    const snapshot = toRunSnapshot(parseRun(result, request))
+    if (!isReconstructed2D(snapshot)) throw new Error('Fixture 2D inválido')
+    const association = {
+      input_id: snapshot.input_id,
+      reference_id: 'c'.repeat(64),
+      evidence: 'documented_pair' as const,
+      confirmed: true as const,
+      authorized_use: true as const,
+    }
+    const evaluation: EvaluationRequest = {
+      contract_version: '2',
+      snapshot,
+      reference_policy: 'BRISC_BIN_128',
+      association,
+    }
+    const metrics = {
+      contract_version: '2',
+      run_id: snapshot.run_id,
+      mode: '2d',
+      domain: 'roi',
+      reference_id: association.reference_id,
+      reference_policy: evaluation.reference_policy,
+      foreground_count: 1,
+      reference_count: 1,
+      true_positives: 1,
+      false_positives: 0,
+      false_negatives: 0,
+      dice: 1,
+      iou: 1,
+      volume_mm3: null,
+    }
+    expect(parseMetrics(metrics, evaluation).dice).toBe(1)
+    expect(() => parseMetrics({ ...metrics, run_id: 'otro' }, evaluation)).toThrow(
+      'identidad de metricas',
+    )
+    expect(() => parseMetrics({ ...metrics, reference_id: 'd'.repeat(64) }, evaluation)).toThrow(
+      'identidad de metricas',
+    )
+    expect(() => parseMetrics({ ...metrics, dice: 1.1 }, evaluation)).toThrow('dice')
+    expect(() => parseMetrics({ ...metrics, volume_mm3: 1 }, evaluation)).toThrow('volume_mm3')
+  })
+})

@@ -3,7 +3,7 @@ import importX from 'eslint-plugin-import-x'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
-const FEATURES = ['visor', 'roi', 'semillas', 'ejecucion', 'comparacion']
+const FEATURES = ['visor', 'roi', 'semillas', 'ejecucion', 'comparacion', 'seleccion']
 
 export default tseslint.config(
   { ignores: ['dist/**', 'node_modules/**'] },

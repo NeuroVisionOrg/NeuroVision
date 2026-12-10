@@ -15,10 +15,12 @@ from .lectura_3d import leer_nifti_3d
 from .preparacion_roi import preparar_roi
 from .previsualizacion import previsualizar
 from .reconstruccion import reconstruir
+from .referencias import preparar_referencia
 
 __all__ = [
     "construir_sistema",
     "leer_datos",
+    "preparar_referencia",
     "preparar_roi",
     "previsualizar",
     "reconstruir",

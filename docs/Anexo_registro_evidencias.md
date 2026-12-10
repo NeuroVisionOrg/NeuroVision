@@ -347,3 +347,329 @@ no autoriza casos reales ni garantiza convergencia, latencia o RAM total.
 El [protocolo de aceptación](Anexo_protocolo_aceptacion.md) concreta los
 recorridos, fallos y puertas que deben producir estas evidencias. Prepararlo
 no modifica los estados registrados ni acredita una nueva ejecución.
+
+## Evidencia de composición real — 8 de diciembre de 2026
+
+Base: `4cdc9b168fcf7503358a9dc26293f01f908964e7`.
+
+### Integración de capas especializadas
+
+- PR #19 de Servicios y PR #15 de Métodos Numéricos integrados.
+- Auditoría R3 del solver: 192 pruebas focalizadas y 10 comprobaciones
+  independientes aprobadas.
+- Candidato del PR #15: 1740 pruebas automatizadas y cuatro escenarios
+  sintéticos de backend real aprobados.
+
+### Composición del punto de entrada ASGI
+
+- Composición de main.py: 29 pruebas focalizadas aprobadas.
+- Import Linter: cinco contratos conservados.
+- mypy: 73 archivos fuente sin errores.
+- Arranque local de Uvicorn y publicación de OpenAPI comprobados.
+- Nuevas pruebas permanentes en `test_composicion_piloto.py`.
+
+### Verificación mediante conexión HTTP real
+
+Servidor local: `127.0.0.1:8000`.
+
+| Comprobación | Resultado |
+|---|---|
+| Health HTTP | 200 OK |
+| Cache-Control | no-store |
+| Segmentación 2D | CONVERGED |
+| Barridos SOR 2D | 18 |
+| Residuo final 2D | 2.9103830456733704e-11 |
+| Segmentación 3D | CONVERGED |
+| Barridos SOR 3D | 1 |
+| Residuo final 3D | 0.0 |
+| Máscaras sintéticas esperadas | Coincidencia exacta |
+| Gráficas | Aprobadas |
+| Malla parcial 3D | Aprobada |
+| Exportación CSV | Aprobada en ambos modos |
+| Exportación PNG | Aprobada en ambos modos |
+| Evaluación de referencias | Deshabilitada, HTTP 404 esperado |
+
+La prueba se ejecutó mediante HTTPX contra Uvicorn, sin sustituir
+Traducción, Métodos Numéricos ni Servicios por dobles.
+
+La evidencia acredita el flujo sintético de segmentación y exportación
+en ambos modos. No acredita evaluación con referencias reales,
+integración de Interfaz, calidad clínica ni rendimiento a gran escala.
+
+El CI oficial de esta nueva composición permanece pendiente.
+
+## Auditoria de aceptacion del backend A1-A6 (8 de diciembre de 2026)
+
+Responsable de ejecucion: Jherson, lider de Control.
+Candidato evaluado: `525f3d1396c98ad54017d7c51bccbbf61d0c0bd1`.
+Worktree de auditoria independiente, inicialmente en HEAD separado.
+
+La composicion del PR #23 fue integrada en develop. El
+[CI oficial 48138155801](https://github.com/NeuroVisionOrg/NeuroVision/actions/runs/48138155801)
+termino con seis jobs exitosos. Su base fue `4cdc9b168fcf7503358a9dc26293f01f908964e7`
+y su HEAD `6d88e1a9800efd710ce9cd70c1d1abf162fbe818`.
+Esto actualiza la situacion historica de CI pendiente indicada arriba.
+
+### Resultados funcionales y numericos
+
+| Evidencia | Resultado observado |
+|---|---|
+| A1 | 56 pruebas focalizadas y siete recorridos aprobados |
+| A2 | Seis sistemas verificados frente a Laplaciano independiente |
+| A3 | Seis casos, cuatro mallas, once PNG exactos y cuatro rechazos de corte |
+| A4 | 545 pruebas focalizadas y 48 comprobaciones adicionales aprobadas |
+| A5 | Ocho sistemas, 48 configuraciones y 192 ejecuciones |
+| A6 | 24 recorridos HTTP reales, 24 PNG y 20 CSV exitosos; cuatro CSV rechazados |
+
+A2 verifico A, b, indices de semillas/incognitas, ausencia de mutacion
+del sistema, residuo verdadero y reconstruccion. SciPy spsolve se utilizo
+solo como referencia de auditoria. Los casos analiticos FX-01 y FX-02
+cumplieron el error absoluto maximo de 1e-6. No hubo discrepancias de
+mascara frente a la referencia numerica en los seis casos.
+
+FX-05-16 alcanzo 2743 incognitas y 18019 elementos no nulos en CSR.
+En A2 convergio con omega 1.2 en 1222 barridos.
+
+A3 comprobo transformaciones RAS+, origen de ROI y superposicion
+independiente. Las cuatro mallas tuvieron distancia observada de
+0 mm desde los cruces esperados a sus vertices. Las mallas parciales
+FX-02/04 conservaron sus aberturas de frontera.
+
+A4 comprobo rechazos tipados, ausencia de llamadas indebidas a SOR,
+no convergencia real, CSV diagnostico y recuperacion 2D/3D.
+Las suites focalizadas no se suman al total del CI.
+
+A1-A4 se sustentan en las salidas de terminal aportadas por el lider.
+No se dispone aqui de XML por caso ni de scripts de auditoria versionados.
+
+### A5: experimento de omega
+
+Windows 11, Python 3.13.17, cuatro procesadores logicos y 8416186368
+bytes de RAM fisica reportada. Se conservaron las dependencias bloqueadas.
+
+Configuracion: x0 cero, rtol=1e-6, atol=1e-10, maximo=2000.
+Un calentamiento y tres mediciones por configuracion.
+
+De las 144 ejecuciones medidas, 114 convergieron y 30 alcanzaron
+MAX_ITERATIONS. No se registraron anomalias ni discrepancias de
+mascara en las reconstrucciones comparadas.
+
+Barridos medianos por configuracion (NC: no converge en 2000 barridos):
+
+| Sistema | 0.8 | 1.0 | 1.2 | 1.5 | 1.8 | 1.9 |
+|---|---:|---:|---:|---:|---:|---:|
+| FX-01 | 19 | 11 | 10 | 21 | 62 | 131 |
+| FX-02 | 32 | 20 | 10 | 22 | 63 | 137 |
+| FX-03 | NC | NC | NC | NC | 1935 | 917 |
+| FX-04 | 798 | 532 | 354 | 174 | 65 | 135 |
+| PF-02-32 | NC | 1970 | 1313 | 656 | 206 | 136 |
+| PF-02-64 | NC | NC | NC | NC | 786 | 351 |
+| FX-05-8 | 475 | 316 | 210 | 100 | 64 | 135 |
+| FX-05-16 | NC | 1833 | 1222 | 611 | 190 | 135 |
+
+Omega 1.8 y 1.9 convergieron en los ocho sistemas. Se propone 1.9
+como candidato de ensayo y 1.8 como alternativa, sin cambiar defaults.
+No se acredita un omega universalmente optimo.
+
+La serie de escalamiento utiliza fantomas con semillas de frontera
+y semilla central. Es distinta de la serie de gradiente con beta cero
+propuesta en PF-02, que permanece pendiente de ejecucion.
+
+### A6: rendimiento y transporte HTTP real
+
+Un proceso Uvicorn por fixture, un calentamiento y tres mediciones.
+Cliente HTTPX en loopback. Medicion nativa de WorkingSetSize y
+PeakWorkingSetSize mediante GetProcessMemoryInfo en Windows.
+
+| Fixture | Omega | Barridos | Mediana HTTP (s) | Pico RSS (MiB) | CSV |
+|---|---:|---:|---:|---:|---|
+| FX-03 | 1.9 | 917 | 2.483504 | 123.191 | OK |
+| FX-04 | 1.8 | 65 | 0.280442 | 119.969 | OK |
+| PF-02-32 | 1.9 | 136 | 1.030360 | 122.598 | OK |
+| PF-02-64 | 1.9 | 351 | 4.457361 | 131.375 | OK |
+| FX-05-8 | 1.9 | 135 | 0.341463 | 126.777 | OK |
+| FX-05-16 | 1.9 | 135 | 1.956898 | 133.199 | PAYLOAD_LIMIT |
+
+El pico acumulado maximo de los recorridos secuenciales fue
+133.19921875 MiB. No equivale a pico por solicitud ni a una cota
+general de memoria del producto.
+
+Concurrencia FX-03: HTTP 200 y 503 RESOURCE_BUSY.
+La solicitud valida posterior convergio.
+
+El CSV de PF-02-64 llego a 4142526 bytes, cerca del limite.
+FX-05-16 devolvio HTTP 413 PAYLOAD_LIMIT en cuatro repeticiones.
+El PNG del mismo snapshot siguio disponible.
+
+### SV-AUD-01: limitacion de exportacion CSV
+
+Estado: confirmado, correccion pendiente.
+
+- FX-05-16, omega 1.9, 135 barridos y 136 residuos.
+- 1353 semillas repetidas en cada fila.
+- Presupuesto HTTP: 4194304 bytes.
+- CSV original completo medido fuera de HTTP: 9692943 bytes.
+- Simulacion compacta: 150333 bytes.
+- Reduccion: 98.44904689937823 %.
+- Primera fila y demas campos preservados; las semillas no se
+  repiten a partir de la segunda fila.
+- La simulacion no modifica el exportador productivo ni su contrato.
+
+C-05 permite rechazar salidas sobre presupuesto. El rechazo es
+correcto, pero la limitacion reduce la utilidad de RF-14 en casos
+admitidos por el piloto. Se propone corregir la redundancia en
+Servicios, sin ampliar el perfil.
+
+### Limites de la aceptacion
+
+La evidencia corresponde a casos sinteticos y al SHA indicado.
+No acredita AC-01/02 del navegador, evaluacion real de referencias,
+IN-04 completo, AC-03, PF-04 ni precision clinica.
+
+PF-03 de backend tiene evidencia parcial. Quedan pendientes navegador,
+coste aislado del preflight multipart y revalidacion tras SV-AUD-01.
+Los datos reales requieren la puerta de admision y autorizacion.
+
+Los informes brutos A5/A6/SV-AUD-01 se conservan fuera de Git.
+No se incorporan archivos medicos, rutas privadas ni capturas de
+pacientes.
+
+### Inventario de integridad de evidencias sinteticas
+
+Las siguientes huellas SHA-256 identifican los archivos
+sinteticos seleccionados, conservados fuera del repositorio.
+Permiten comprobar su identidad de contenido, no su autenticidad
+criptografica ni una nueva ejecucion independiente.
+
+| Directorio de evidencia | Archivo | SHA-256 |
+|---|---|---|
+| `A5-20261208T195206252685Z` | `entorno.jsonl` | `48fae0ffa898f30083770834481c9990b2d7cc9835d1d507c01442d0324fb7c2` |
+| `A5-20261208T195206252685Z` | `sistemas.jsonl` | `f878a76625ad768245f64f2fc4e8a8b5e687fecf34e27319b24cf6a6e4d9ac33` |
+| `A5-20261208T195206252685Z` | `ejecuciones.jsonl` | `cd583400ea89c94ff56147005c1fdba5e5a87f505c88b8d4b5c81ea3ba8e2fc4` |
+| `A5-20261208T195206252685Z` | `resumen.csv` | `2a2fe6f444e27ad1a5d72c5cc2d7cfd1d478d5ec3bff68657a0cc72eb312b7fc` |
+| `A6-20261208T200651238259Z` | `ejecuciones.jsonl` | `7f63d7173971b110529ce07ff73d122ba4ed40ee6ad5ebd026faaad47b261985` |
+| `A6-20261208T200651238259Z` | `resumen.jsonl` | `fd2c4de5385303ab19fe2a956faad7118e5349a2a4c1ef64e0668195495934b5` |
+| `A6-20261208T200651238259Z` | `concurrencia.jsonl` | `47d57147a0d4da78b4f29ade30be8d559b2bb1df1945a04c068bea0d38f34ab8` |
+| `SV-AUD-01-20261208T201712755628Z` | `informe.json` | `131572f03a649f89235e6fc5ba6b7f730ca5b84a1e168df2586d2300c8927a0a` |
+| `SV-AUD-01-20261208T201712755628Z` | `original.csv` | `1db9510dcd9b9eabfbff84b6f3078f597da986b3bcf0ef9a41e9e45e57338955` |
+| `SV-AUD-01-20261208T201712755628Z` | `simulacion-compacta.csv` | `53b64cc2272bc4d72457e7ae599278151aa1cb5f3c9c44d579fdc6407df724dc` |
+
+## Seguimiento experimental posterior al PR #24
+
+Base de IN-04 y PF-02: `4e6f72dd53866c4090ef2d09e32bb45733415257`.
+
+### IN-04: comparacion y exportacion
+
+Doce ejecuciones reales convergentes en FX-03 y FX-04.
+Se verificaron cambios aislados de omega, cambios multiples,
+identidades de sistemas, ejecuciones distintas y cambios de
+beta, ROI y etiquetas.
+
+CSV y PNG de ejecuciones anteriores permanecieron recuperables.
+Se verificaron rechazo de original discordante y recuperacion
+tras fallo controlado del exportador CSV, sin repetir SOR.
+
+Las regresiones de composicion real conservan estas verificaciones
+en el CI. El fallo de Servicios se provoca mediante un doble acotado.
+La evaluacion de referencias y la seleccion desde Interfaz permanecen
+pendientes; IN-04 no esta cerrado en su totalidad.
+
+### PF-02 y PF-02B: escalamiento con gradiente
+
+ROI completa, dos semillas opuestas, beta=0, x0 cero,
+rtol=1e-6, atol=1e-10 y maximo de 2000 barridos.
+Una ejecucion de calentamiento y tres mediciones por configuracion.
+
+| Sistema | Incognitas | NNZ | Omega 1.2 | Omega 1.8 | Omega 1.9 |
+|---|---:|---:|---:|---:|---:|
+| GRAD-2D-32 | 1022 | 4982 | NC | 1958 | 945 |
+| GRAD-2D-64 | 4094 | 20214 | NC | NC | NC |
+| GRAD-3D-8 | 510 | 3186 | NC | 476 | 180 |
+| GRAD-3D-16 | 4094 | 27122 | NC | NC | NC |
+
+NC: MAX_ITERATIONS. Total: 48 ejecuciones, 12 calentamientos
+y 36 mediciones; 12 mediciones convergentes y 24 no convergentes.
+
+Se verifico identidad de sistemas y entradas entre valores de omega.
+Pico RSS observado: 100.41015625 MiB en procesos directos.
+No se garantiza convergencia de toda ROI admitida.
+No se cambia el omega predeterminado ni los limites vigentes.
+La serie 32^3 no se ejecuta por exceder el perfil actual.
+
+### AUD-01: coste de integridad multipart
+
+Comparacion historica entre `eb651aee4bbea6b686a76015e41f9ac845d40a64`
+y `9dd0af867fe7d8fb57ac91d5ad51da20d31015a0`.
+
+TestClient, doble de Traduccion identico, mismas cargas,
+presupuestos y dependencias. 24 solicitudes validas completadas,
+incluidos seis calentamientos, con respuestas identicas.
+
+| Cuerpo (bytes) | Base (ms) | Corregido (ms) | Preflight (ms) | Pico RSS corregido (MiB) |
+|---:|---:|---:|---:|---:|
+| 1262 | 4.1701 | 4.1220 | 0.1061 | 86.09375 |
+| 3145930 | 15.4225 | 19.7584 | 1.8838 | 107.40625 |
+| 5242880 | 25.5928 | 20.3698 | 1.8674 | 114.3828125 |
+
+El cierre malformado paso de HTTP 200 y dos llamadas a Traduccion
+a HTTP 400 y cero llamadas. Se verifico recuperacion posterior.
+
+Las diferencias de tiempo total no demuestran una aceleracion
+causal. La memoria incluye cliente y aplicacion en un mismo
+proceso. La carga maxima incluye epilogo sintetico.
+No se obtienen conclusiones firmes de CPU debido a su resolucion.
+
+Se completa el seguimiento experimental historico del preflight.
+PF-03 integral, navegador y revalidacion tras SV-AUD-01
+permanecen pendientes.
+
+### Inventario de nuevas evidencias sinteticas
+
+| Directorio | Archivo | SHA-256 |
+|---|---|---|
+| `IN04-20261208T210535540437Z` | `resultados.json` | `2f5437b50d7598b55caccf975b48f2350657c10ac7ec0fac7f6b2e8df710d480` |
+| `PF02-gradiente-20261208T211001Z` | `experimento.py` | `727cf106cddfcaa4822f384510c293c503774bc847d7df1f5301027c13952907` |
+| `PF02-gradiente-20261208T211001Z` | `manifiestos.jsonl` | `e3c6b57cdd66f0d2447c235af50921793993541fc23fa532bcb3cf88dc3ef67a` |
+| `PF02-gradiente-20261208T211001Z` | `ejecuciones.jsonl` | `c175b11983507e2a50f92616269f86c7b38a9af73f44c5859481642ca929a5a9` |
+| `PF02B-20261208T211405984261Z` | `comparacion.json` | `0776434a0bae6ee6bb83a89dd16d7df1bc354eb7d6001464279dfe8847db6c30` |
+| `PF02B-20261208T211405984261Z/omega-1.8` | `ejecuciones.jsonl` | `1f5788e09d1e2ab37c342fa75019c758dd8ee27f70c0ade169ce007be52536e8` |
+| `PF02B-20261208T211405984261Z/omega-1.9` | `ejecuciones.jsonl` | `08fc1eb9c2e39afda93b21ca7a91a028cb2a6ecd1b533802b177c358bc8b249c` |
+| `AUD01-rendimiento-20261208T212234Z` | `benchmark.py` | `1fe9ec98c6d28c3e6a1dc410aed4d8e9797440dc1da52ae37fb2491c19146b0a` |
+| `AUD01-rendimiento-20261208T212234Z` | `manifiestos.jsonl` | `4253926a30cfec3da7af1672521268497d4f8dd42652fe7dc000cb673a709ff3` |
+| `AUD01-rendimiento-20261208T212234Z` | `ejecuciones.jsonl` | `dfa2689d20214460fbad23baf0afc246c32937762f0abea4b2c27653578b93b5` |
+| `AUD01-rendimiento-20261208T212234Z` | `rechazos.jsonl` | `1eed322a7b20c3f3df3fac024f533fa149473fda58cdaf295daf8d99fad32976` |
+| `AUD01-rendimiento-20261208T212234Z` | `resumen.jsonl` | `26bea611a0ac0957d2dd598053b1626fdfd20707c7a32bde3f2973d5c26683df` |
+
+## Cierre de Interfaz R2.1-R2.4 (8 de diciembre de 2026)
+
+- PR #14 integrado en `develop` por merge commit `0ad5a01` (18:58:57 COT).
+- HEAD validado `370e71a`; base `448ef98`; arbol `8ad7259`.
+- [CI oficial #48191425300](https://github.com/NeuroVisionOrg/NeuroVision/actions/runs/48191425300):
+  `workflow_dispatch` desde `develop`, `todo`, seis jobs exitosos.
+- Validacion local R2.4: 1341 pruebas unitarias/arquitectura, 401 de integracion
+  y 53 de Interfaz (1795 en total); cinco contratos arquitectonicos conservados.
+- PR #3 cerrado sin merge por sustitucion. Se preserva su historial.
+- Aceptacion sintetica desde navegador contra backend real: carga, seleccion,
+  ejecucion, comparacion, navegacion, mascara, malla, exportaciones y recuperacion.
+- R2.4: parametros beta/omega explicitos, rechazo de modalidad incompatible,
+  exterior de ROI no evaluado y correccion de deshacer semillas.
+- Evento simulado de perdida del contexto WebGL: conserva la mascara, el historial,
+  el diagnostico y las exportaciones; recupera superficie sin repetir SOR.
+- Evaluacion deshabilitada en la aplicacion publicada hasta disponer del proveedor
+  real de referencias. No se acredita admision de datos medicos ni precision clinica.
+
+La aceptacion focalizada no sustituye la matriz completa AC-01 a AC-04 e IN-04.
+Las advertencias de dependencias y tamano del bundle permanecen como seguimiento.
+
+### EV-C01: alcance de la prueba de composicion propuesta
+
+`tests/integration/test_evaluacion_composicion.py` compone los proveedores reales
+para lectura del original, previsualizacion, segmentacion, SOR, metricas y
+exportaciones. Solo la preparacion de referencias es un doble acotado a la prueba,
+con mascaras locales de oraculo independientes de la salida de SOR.
+
+Se comprueban en 2D y 3D dos referencias, identidad de la ejecucion, rechazos,
+recuperacion, exportaciones con metricas, y ausencia de una segunda llamada a SOR.
+El doble no acredita lectura, alineacion, etiquetas ni licencia de referencias.
+No se activa `/evaluar` en `main.py`; la evaluacion con el proveedor real y su
+aceptacion en navegador siguen pendientes. No se modifican los presupuestos.
