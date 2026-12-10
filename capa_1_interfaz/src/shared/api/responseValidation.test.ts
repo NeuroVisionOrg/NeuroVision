@@ -1,8 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
-import type { EvaluationRequest, InputMode, SegmentRequest } from '../types/contracts'
+import type { EvaluationRequest, InputMode, MetricsDTO, SegmentRequest } from '../types/contracts'
 
-import { isReconstructed2D, toRunSnapshot } from './neurovisionApi'
+import {
+  NeuroVisionClient,
+  isReconstructed2D,
+  isReconstructed3D,
+  toRunSnapshot,
+} from './neurovisionApi'
 import { parseMetrics, parseRun } from './responseValidation'
 
 function fixture(mode: InputMode) {
@@ -291,4 +296,135 @@ describe('regresiones del contrato de métricas HTTP v2', () => {
     expect(() => parseMetrics({ ...metrics, dice: 1.1 }, evaluation)).toThrow('dice')
     expect(() => parseMetrics({ ...metrics, volume_mm3: 1 }, evaluation)).toThrow('volume_mm3')
   })
+})
+
+describe('transporte de evaluación y exportación HTTP v2', () => {
+  for (const mode of ['2d', '3d'] as const) {
+    it(`evalúa y exporta ${mode} sin solicitar otra segmentación`, async () => {
+      const { request, result } = fixture(mode)
+      const snapshot = toRunSnapshot(parseRun(result, request))
+
+      const association = {
+        input_id: snapshot.input_id,
+        reference_id: 'c'.repeat(64),
+        evidence: 'documented_pair' as const,
+        confirmed: true as const,
+        authorized_use: true as const,
+      }
+
+      let evaluation: EvaluationRequest
+
+      if (isReconstructed2D(snapshot)) {
+        evaluation = {
+          contract_version: '2',
+          snapshot,
+          association,
+          reference_policy: 'BRISC_BIN_128',
+        }
+      } else if (isReconstructed3D(snapshot)) {
+        evaluation = {
+          contract_version: '2',
+          snapshot,
+          association,
+          reference_policy: 'ITKSNAP_LABEL_2',
+        }
+      } else {
+        throw new Error('Fixture sin reconstrucción')
+      }
+
+      const metrics: MetricsDTO = {
+        contract_version: '2',
+        run_id: snapshot.run_id,
+        mode,
+        domain: 'roi',
+        reference_id: association.reference_id,
+        reference_policy: evaluation.reference_policy,
+        foreground_count: 1,
+        reference_count: 1,
+        true_positives: 1,
+        false_positives: 0,
+        false_negatives: 0,
+        dice: 1,
+        iou: 1,
+        volume_mm3: mode === '3d' ? 1 : null,
+      }
+
+      const fetchMock = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify(metrics), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+        )
+        .mockResolvedValueOnce(
+          new Response('dice,iou\\n1,1\\n', {
+            status: 200,
+            headers: { 'content-type': 'text/csv' },
+          }),
+        )
+
+      const client = new NeuroVisionClient('/api/v1', fetchMock)
+
+      const image = new Blob(['original-sintético'])
+      const reference = new Blob(['referencia-sintética'])
+      const signal = new AbortController().signal
+      const saved = structuredClone(snapshot)
+
+      const evaluated = await client.evaluate(image, reference, evaluation, signal)
+
+      expect(evaluated).toEqual(metrics)
+
+      const [url, init] = fetchMock.mock.calls[0] ?? []
+
+      expect(url).toBe('/api/v1/evaluar')
+      expect(init?.method).toBe('POST')
+      expect(init?.signal).toBe(signal)
+
+      const form = init?.body
+
+      if (!(form instanceof FormData)) {
+        throw new Error('Evaluación sin multipart')
+      }
+
+      const sentImage = form.get('image')
+      const sentReference = form.get('reference')
+
+      if (!(sentImage instanceof Blob) || !(sentReference instanceof Blob)) {
+        throw new Error('Archivos ausentes del multipart')
+      }
+
+      expect(await sentImage.text()).toBe(await image.text())
+      expect(await sentReference.text()).toBe(await reference.text())
+      expect(form.get('request')).toBe(JSON.stringify(evaluation))
+
+      const exportRequest = {
+        contract_version: '2' as const,
+        export_kind: 'numeric_csv' as const,
+        snapshot,
+        metrics: evaluated,
+      }
+
+      const exported = await client.exportResult(exportRequest)
+
+      expect(exported.mediaType).toBe('text/csv')
+      expect(exported.blob.size).toBeGreaterThan(0)
+
+      const exportForm = fetchMock.mock.calls[1]?.[1]?.body
+
+      if (!(exportForm instanceof FormData)) {
+        throw new Error('Exportación sin multipart')
+      }
+
+      expect(exportForm.get('request')).toBe(JSON.stringify(exportRequest))
+      expect(exportForm.has('image')).toBe(false)
+
+      expect(fetchMock.mock.calls.map(([endpoint]) => endpoint)).toEqual([
+        '/api/v1/evaluar',
+        '/api/v1/exportar',
+      ])
+
+      expect(snapshot).toEqual(saved)
+    })
+  }
 })

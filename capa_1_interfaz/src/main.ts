@@ -30,9 +30,6 @@ import { expandRoiMask2D, expandRoiMask3D } from './shared/geometry/roiMaskProje
 import type { InputMode, PreviewDTO, RunResultDTO, Shape3D } from './shared/types/contracts'
 import './styles/base.css'
 
-// Control habilitará esta opción al integrar y verificar el proveedor real.
-const REFERENCE_EVALUATION_ENABLED: boolean = false
-
 interface LoadedStudy {
   file: File
   mode: InputMode
@@ -238,9 +235,9 @@ function bootstrapApp(): void {
                 </select>
                 <label><input type="checkbox" id="nv-ref-confirmed" /> Confirmo que la referencia corresponde al mismo original.</label>
                 <label><input type="checkbox" id="nv-ref-authorized" /> Confirmo que su uso está autorizado.</label>
-                <span class="nv-muted">La evaluación requiere un proveedor habilitado. La confirmación no certifica procedencia ni alineación clínica.</span>
+                <span class="nv-muted">La evaluación compara las máscaras dentro de la ROI. La confirmación no certifica procedencia ni alineación clínica.</span>
               </div>
-              <p id="nv-metrics-output" class="nv-muted" style="margin-top: 0.45rem;">Evaluación de referencia pendiente de integración del proveedor real.</p>
+              <p id="nv-metrics-output" class="nv-muted" style="margin-top: 0.45rem;">Dice / IoU: no disponibles para la ejecución seleccionada.</p>
             </div>
 
             <div class="nv-card">
@@ -618,7 +615,7 @@ function bootstrapApp(): void {
         study.activeSliceK < selected.snapshot.roi.k_max
     }
     exportPngBtn.disabled = isBusy || !sameStudy || !reconstructed || !validSlice
-    refInput.disabled = !REFERENCE_EVALUATION_ENABLED || isBusy || !sameStudy || !reconstructed
+    refInput.disabled = isBusy || !sameStudy || !reconstructed
     refButton.disabled = refInput.disabled
     refEvidence.disabled = refInput.disabled
     refConfirmed.disabled = refInput.disabled
@@ -626,11 +623,6 @@ function bootstrapApp(): void {
   }
 
   function renderMetrics(): void {
-    if (!REFERENCE_EVALUATION_ENABLED) {
-      metricsOutput.textContent =
-        'Evaluación de referencia pendiente de integración del proveedor real.'
-      return
-    }
     const selected = comparisonStore.getSelectedEntry()
     const m = selected?.metrics
     if (m == null) {

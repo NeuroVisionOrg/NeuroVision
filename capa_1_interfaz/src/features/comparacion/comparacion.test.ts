@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import type { RunResultDTO, RunSnapshotDTO } from '../../shared/types/contracts'
+import type { MetricsDTO, RunResultDTO, RunSnapshotDTO } from '../../shared/types/contracts'
 
 import { ComparisonStore } from './comparisonStore'
 
@@ -139,5 +139,96 @@ describe('comparación aislada de omega', () => {
     store.recordRun(c.result, c.snapshot)
     expect(store.hasConsistentSystemId()).toBe(true)
     expect(store.hasOnlyOmegaChanges()).toBe(false)
+  })
+})
+
+function metricasExactas(runId: string): MetricsDTO {
+  return {
+    contract_version: '2',
+    run_id: runId,
+    mode: '2d',
+    domain: 'roi',
+    reference_id: 'd'.repeat(64),
+    reference_policy: 'BRISC_BIN_128',
+    foreground_count: 2,
+    reference_count: 2,
+    true_positives: 2,
+    false_positives: 0,
+    false_negatives: 0,
+    dice: 1,
+    iou: 1,
+    volume_mm3: null,
+  }
+}
+
+describe('evaluación de referencias por ejecución', () => {
+  it('conserva métricas independientes y no modifica los snapshots', () => {
+    const store = new ComparisonStore()
+    const a = createMockRun('a', 'sys', 1.2, 10)
+    const b = createMockRun('b', 'sys', 1.8, 8)
+
+    const savedA = structuredClone(a.snapshot)
+    const savedB = structuredClone(b.snapshot)
+
+    store.recordRun(a.result, a.snapshot)
+    store.recordRun(b.result, b.snapshot)
+
+    expect(store.getSelectedEntry()?.metrics).toBeNull()
+
+    const exact = metricasExactas('a')
+
+    const partial: MetricsDTO = {
+      ...metricasExactas('b'),
+      reference_id: 'e'.repeat(64),
+      true_positives: 1,
+      false_positives: 1,
+      false_negatives: 1,
+      dice: 0.5,
+      iou: 1 / 3,
+    }
+
+    store.attachMetrics('a', exact)
+    expect(store.getSelectedEntry()?.metrics).toBeNull()
+
+    store.attachMetrics('b', partial)
+
+    expect(store.getSelectedEntry()?.metrics).toEqual(partial)
+    expect(store.selectRun('a')?.metrics).toEqual(exact)
+    expect(store.selectRun('b')?.metrics).toEqual(partial)
+
+    expect(a.snapshot).toEqual(savedA)
+    expect(b.snapshot).toEqual(savedB)
+
+    store.clear()
+    expect(store.getSelectedEntry()).toBeNull()
+    expect(store.getEntries()).toHaveLength(0)
+  })
+
+  it('rechaza métricas de otra ejecución o modalidad sin perder las válidas', () => {
+    const store = new ComparisonStore()
+    const run = createMockRun('a', 'sys', 1.2, 10)
+
+    store.recordRun(run.result, run.snapshot)
+
+    const valid = metricasExactas('a')
+    store.attachMetrics('a', valid)
+
+    expect(() => store.attachMetrics('a', metricasExactas('otra'))).toThrow(
+      'Metricas de otra ejecucion',
+    )
+
+    expect(() => store.attachMetrics('inexistente', metricasExactas('inexistente'))).toThrow(
+      'Metricas de otra ejecucion',
+    )
+
+    expect(() =>
+      store.attachMetrics('a', {
+        ...valid,
+        mode: '3d',
+        reference_policy: 'ITKSNAP_LABEL_2',
+      }),
+    ).toThrow('Metricas de otra ejecucion')
+
+    expect(store.getSelectedEntry()?.metrics).toEqual(valid)
   })
 })

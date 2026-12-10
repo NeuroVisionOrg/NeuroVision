@@ -2,7 +2,7 @@ import Konva from 'konva'
 
 import { toImagePixel, type ViewportTransform } from '../../shared/geometry/coordinates'
 
-import { composeSliceRGBA, computeFitTransform } from './sliceRenderer'
+import { composeSliceRGBA, computeAnnotationStyle, computeFitTransform } from './sliceRenderer'
 import type {
   PointerPixelEvent,
   Slice2DFrame,
@@ -193,7 +193,7 @@ export class KonvaSliceViewer {
       scaleY: this.transform.scale,
     })
 
-    const strokeWidth = Math.max(1 / this.transform.scale, 0.35)
+    const { strokeWidth, radius } = computeAnnotationStyle(this.transform.scale)
 
     if (this.annotations.roi !== null) {
       const r = this.annotations.roi
@@ -226,7 +226,6 @@ export class KonvaSliceViewer {
       )
     }
 
-    const radius = Math.max(3 / this.transform.scale, 0.65)
     for (const seed of this.annotations.seeds) {
       const isFg = seed.label === 'foreground'
       group.add(
