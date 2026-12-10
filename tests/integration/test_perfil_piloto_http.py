@@ -17,8 +17,8 @@ from PIL import Image
 from capa_2_control.configuracion import limites_piloto_sintetico
 from capa_3_traduccion import api_publica as traduccion
 from capa_4_metodos import api_publica as metodos
-from main import app, crear_app_perfil_real_2d
-from tests.integration.test_composicion_piloto import fixture, post, snapshot
+from main import app, crear_app_perfil_demostracion, crear_app_perfil_real_2d
+from tests.integration.test_composicion_piloto import comprobar_csv, fixture, post, snapshot
 from tests.integration.test_evaluacion_composicion import (
     _comprobar_csv,
     _metricas,
@@ -341,3 +341,92 @@ def test_perfil_real_2d_rechaza_geometria_3d_declarada_excesiva(shape):
 
             solver.assert_not_called()
             reader.assert_not_called()
+
+
+@pytest.mark.parametrize("mode", ["2d", "3d"])
+def test_perfil_demostracion_frontera_roi(mode):
+    if mode == "2d":
+        content = _imagen(512, 512, "PNG")
+        roi = dict(x_min=0, x_max=128, y_min=0, y_max=128)
+        seeds = [
+            dict(x=1, y=1, label="background"),
+            dict(x=126, y=126, label="foreground"),
+        ]
+        expanded_axis = "x_max"
+    else:
+        content = _volumen((32, 32, 17))
+        roi = dict(i_min=0, i_max=32, j_min=0, j_max=32, k_min=0, k_max=16)
+        seeds = [
+            dict(i=1, j=1, k=1, label="background"),
+            dict(i=30, j=30, k=14, label="foreground"),
+        ]
+        expanded_axis = "k_max"
+
+    with (
+        TestClient(crear_app_perfil_demostracion()) as client,
+        patch.object(metodos, "resolver_sor", wraps=metodos.resolver_sor) as solver,
+    ):
+        preview = post(
+            client,
+            "previsualizar",
+            {"contract_version": "2", "mode": mode},
+            content,
+        ).json()
+
+        request = {
+            "contract_version": "2",
+            "request_id": str(uuid4()),
+            "input_id": preview["input_id"],
+            "preparation_version": preview["preparation_version"],
+            "mode": mode,
+            "work_shape": preview["geometry"]["work_shape"],
+            "roi": roi,
+            "seeds": seeds,
+            "model": {"beta": 0.0, "threshold": 0.5},
+            "solver": {
+                "omega": 1.0,
+                "rtol": 1e-6,
+                "atol": 1e-10,
+                "max_iterations": 1,
+            },
+        }
+
+        # Un barrido verifica admision sin exigir convergencia universal.
+        result = post(client, "segmentar", request, content).json()
+
+        solver.assert_called_once()
+        assert solver.call_args.args[0].n == 16_382
+        assert result["solver"]["status"] == "MAX_ITERATIONS"
+        assert result["reconstruction"]["status"] == "NOT_RUN"
+
+        comprobar_csv(client, result)
+
+        excessive = deepcopy(request)
+        excessive["request_id"] = str(uuid4())
+        excessive["roi"][expanded_axis] += 1
+
+        _rechazado(
+            _http(client, "segmentar", excessive, image=content),
+            "ROI_LIMIT",
+        )
+        solver.assert_called_once()
+
+        with TestClient(crear_app_perfil_real_2d()) as previous:
+            _rechazado(
+                _http(previous, "segmentar", request, image=content),
+                "ROI_LIMIT",
+            )
+            _rechazado(
+                _http(
+                    previous,
+                    "exportar",
+                    {
+                        "contract_version": "2",
+                        "export_kind": "numeric_csv",
+                        "snapshot": snapshot(result),
+                    },
+                ),
+                "ROI_LIMIT",
+            )
+
+        solver.assert_called_once()

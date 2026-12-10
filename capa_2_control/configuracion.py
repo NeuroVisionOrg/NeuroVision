@@ -81,3 +81,14 @@ def limites_perfil_real_2d() -> ResourceLimits2D:
         max_axis_length_2d=expanded.max_axis_length,
         max_domain_elements_2d=expanded.max_domain_elements,
     )
+
+
+def limites_perfil_demostracion() -> ResourceLimits2D:
+    """Perfil optativo 2D/3D con ROI ampliada para demostraciones locales."""
+    limits = replace(
+        limites_perfil_real_2d(),
+        max_roi_elements=16_384,
+        max_unknowns=16_382,
+    )
+    validar_coherencia_perfil_piloto(limits)
+    return limits

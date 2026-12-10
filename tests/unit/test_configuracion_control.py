@@ -5,6 +5,7 @@ from dataclasses import asdict, replace
 import pytest
 
 from capa_2_control.configuracion import (
+    limites_perfil_demostracion,
     limites_perfil_real_2d,
     limites_piloto_sintetico,
     validar_coherencia_perfil_piloto,
@@ -138,3 +139,22 @@ def test_perfil_real_rechaza_limites_invalidos(
 ) -> None:
     with pytest.raises(ValueError, match=field):
         replace(limites_perfil_real_2d(), **{field: value})
+
+
+def test_perfil_demostracion_amplia_exclusivamente_roi_e_incognitas() -> None:
+    previous = limites_perfil_real_2d()
+    profile = limites_perfil_demostracion()
+
+    assert profile == replace(previous, max_roi_elements=16_384, max_unknowns=16_382)
+    profile.validar_roi(16_384, 2)
+    profile.validar_roi(16_384, 2048)
+
+    for elements, seeds in ((16_385, 2), (16_384, 2049)):
+        with pytest.raises(ResourceLimitError) as error:
+            profile.validar_roi(elements, seeds)
+        assert error.value.code == ResourceCode.ROI_LIMIT
+
+    previous.validar_roi(4096, 2)
+    with pytest.raises(ResourceLimitError) as error:
+        previous.validar_roi(4097, 2)
+    assert error.value.code == ResourceCode.ROI_LIMIT

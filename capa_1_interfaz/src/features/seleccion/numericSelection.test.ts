@@ -18,9 +18,9 @@ describe('ROI exacta (UI-AUD-01)', () => {
     expect(validExactRoi3D({ ...roi3d, k_max: 39 }, 18, 26, 38)).toBe(false)
     expect(validExactRoi3D({ ...roi3d, k_min: 36 }, 18, 26, 38)).toBe(false)
   })
-  it('respeta dimensiones minimas del visor y el presupuesto de 4096 elementos', () => {
+  it('respeta dimensiones minimas del visor y el presupuesto de 16384 elementos', () => {
     expect(validExactRoi2D({ x_min: 0, x_max: 64, y_min: 0, y_max: 64 }, 128, 128)).toBe(true)
-    expect(validExactRoi2D({ x_min: 0, x_max: 65, y_min: 0, y_max: 64 }, 128, 128)).toBe(false)
+    expect(validExactRoi2D({ x_min: 0, x_max: 65, y_min: 0, y_max: 64 }, 128, 128)).toBe(true)
     expect(validExactRoi2D({ ...roi2d, x_max: 21 }, 120, 80)).toBe(false)
     expect(
       validExactRoi3D(
@@ -37,6 +37,15 @@ describe('ROI exacta (UI-AUD-01)', () => {
         32,
         32,
       ),
-    ).toBe(false)
+    ).toBe(true)
   })
+})
+
+it('admite la frontera ampliada y rechaza su exceso', () => {
+  expect(validExactRoi2D({ x_min: 0, x_max: 128, y_min: 0, y_max: 128 }, 512, 512)).toBe(true)
+  expect(validExactRoi2D({ x_min: 0, x_max: 129, y_min: 0, y_max: 128 }, 512, 512)).toBe(false)
+
+  const roi = { i_min: 0, i_max: 32, j_min: 0, j_max: 32, k_min: 0, k_max: 16 }
+  expect(validExactRoi3D(roi, 32, 32, 32)).toBe(true)
+  expect(validExactRoi3D({ ...roi, k_max: 17 }, 32, 32, 32)).toBe(false)
 })
