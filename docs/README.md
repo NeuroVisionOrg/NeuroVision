@@ -1,6 +1,6 @@
 # Documentación técnica de NeuroVision
 
-Línea base de diseño aprobada por el líder; integración, revisión de responsables y validaciones técnicas pendientes. Alcance: segmentación asistida 2D/3D escalar, Random Walker binario, SOR propio único y cinco capas. No es evidencia de implementación ni de validación clínica.
+Línea base de diseño y documentación histórica, complementada con el cierre experimental del 10 de diciembre de 2026. Alcance: segmentación asistida 2D/3D escalar, Random Walker binario, SOR propio único y cinco capas. No es evidencia de implementación ni de validación clínica.
 
 ## Documentos vigentes
 
@@ -20,6 +20,8 @@ Línea base de diseño aprobada por el líder; integración, revisión de respon
 | Anexo de trazabilidad de aceptación | [Anexo_trazabilidad_aceptacion.md](Anexo_trazabilidad_aceptacion.md) | PL05.2d.1: evidencia parcial y criterios pendientes |
 | Anexo de registro de evidencias | [Anexo_registro_evidencias.md](Anexo_registro_evidencias.md) | PL05.2d.2: resultados, procedencia y cierres pendientes |
 | Anexo de protocolo de aceptación | [Anexo_protocolo_aceptacion.md](Anexo_protocolo_aceptacion.md) | PL05.2d.3: recorridos, fallos y puertas de entrega |
+| Resultados experimentales | [Anexo_resultados_experimentales.md](Anexo_resultados_experimentales.md) | Evidencias de cierre |
+| Manual de usuario | [Manual_usuario.md](Manual_usuario.md) | Operación y sustentación |
 | Registro de decisiones | [decisiones/registro.md](decisiones/registro.md) | Registro histórico v1.9 y actualización del 29 de noviembre |
 
 Se conservan las rutas existentes de modelo matemático, contratos y plan de pruebas para evitar duplicidad y facilitar la reconciliación de la rama numérica. Esta elección ajusta únicamente la propuesta de nombres del anexo H1, no el alcance. Los nombres versionados y versiones anteriores citados en el registro identifican documentos históricos, no especificaciones activas adicionales. El historial Git conserva el contenido anterior de las tres rutas reemplazadas.
@@ -32,6 +34,6 @@ Se conservan las rutas existentes de modelo matemático, contratos y plan de pru
 - [Pendientes](pendientes.md)
 - [ADR-005](decisiones/ADR-005.md) y [ADR-006](decisiones/ADR-006.md)
 
-El README raíz y los pendientes reflejan el alcance vigente. La configuración fundacional, la verificación inicial y el ADR-005 conservan su contenido histórico con notas de vigencia; ADR-006 mantiene la política de CI manual. Las aprobaciones y CI anteriores no validan la nueva funcionalidad. No integrar esta rama hasta completar contratos, pruebas y revisión.
+El README raíz y los pendientes reflejan el alcance vigente. La configuración fundacional, la verificación inicial y el ADR-005 conservan su contenido histórico con notas de vigencia; ADR-006 mantiene la política de CI manual. Las aprobaciones y CI anteriores no validan la nueva funcionalidad. Consultar los anexos actualizados y los pendientes de entrega; los estados históricos no sustituyen la aceptación final.
 
 Las fuentes originales del docente, datos médicos, ZIP y otros archivos de investigación quedan fuera de este paquete. No publicar datos de pacientes, secretos ni resultados sin autorización.

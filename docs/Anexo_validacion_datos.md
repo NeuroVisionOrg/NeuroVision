@@ -1,5 +1,7 @@
 # NeuroVision — Anexo de selección e inspección de datos 2D/3D
 
+> Se conserva la inspección inicial. La preparación de las copias utilizadas en los experimentos se registra al final.
+
 **Versión:** 0.2 | **Fecha:** 25 de noviembre de 2026\
 **Estado:** inspección estructural y de intensidades realizada sobre los ZIP aportados; admisión definitiva de casos y validación de segmentación pendientes.\
 **Vinculación:** ERS v0.2, casos de uso v0.2, modelo matemático v0.2 y registro de decisiones v1.4. Sustituye la v0.1 del anexo, que describía los datos aún no disponibles. No es un octavo documento principal.
@@ -120,3 +122,26 @@ Son diseños de prueba pendientes; no se han ejecutado como pruebas de producto.
 ## 9. Siguiente hito
 
 Preparar `04_Arquitectura.md` y después `contratos.md`, con los puntos de admisión de datos todavía abiertos y una sola modalidad escalar. Antes de admitir casos reales, verificar licencia, realizar conversión externa de los dos archivos MHA seleccionados con su geometría intacta y examinar visualmente la alineación. Mantener las responsabilidades, herramientas y presupuesto acordados; no se modificó GitHub, Jira ni las fuentes activas del proyecto.
+
+## Actualización experimental del 10 de diciembre de 2026
+
+- BRISC v3: https://data.mendeley.com/datasets/c7dj4pwhcv/3
+  (DOI 10.17632/c7dj4pwhcv.3), licencia publicada CC BY 4.0.
+- Artículo: https://doi.org/10.1038/s41597-026-06753-y
+- Casos: brisc2025_test_00001_gl_ax_t1 y brisc2025_test_00006_gl_ax_t1.
+- JPEG/PNG 512 x 512; correspondencia por nombre y política BRISC_BIN_128.
+- Persisten limitaciones de procedencia: manifiestos anunciados no encontrados
+  en la copia examinada y descripción inconsistente en la ficha de datos.
+- ITK-SNAP: https://huggingface.co/datasets/upennpatchlab/itksnap_sample_data
+- Revisión de origen: a4e9b09cfd298f32e08ad452743ba7134c22a10a.
+- BraTS 2012, BRATS_HG0015 T1C y truth. CC BY-NC 3.0 según README local.
+- Integridad de archivos contrastada con los metadatos LFS de esa revisión.
+- Conversión externa MHA a NIfTI RAS+, sin interpolación.
+- Recorte i[72,104), j[120,152), k[92,124) del volumen canonicalizado.
+- Espaciado de 1 mm; correspondencia de afines comprobada.
+- Política de referencia ITKSNAP_LABEL_2.
+
+Los usos se limitan al entorno académico autorizado. No se certifica
+alineación clínica ni independencia entre pacientes BRISC.
+La verificación formal de autorizaciones del equipo permanece como
+parte de la puerta de entrega.

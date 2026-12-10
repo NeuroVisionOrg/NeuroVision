@@ -2,7 +2,7 @@
 
 **Prototipo académico, no clínico.** Aplicación web educativa para segmentación asistida de regiones tumorales en resonancias magnéticas cerebrales de intensidad escalar. El objetivo es formular sistemas lineales dispersos mediante Random Walker binario y resolverlos con una única implementación propia de sobrerrelajación sucesiva (SOR).
 
-**Estado:** núcleo de segmentación 2D/3D integrado. El piloto local conecta las implementaciones reales de Traducción, Métodos Numéricos y Servicios. Evaluación de referencias e integración de Interfaz todavía pendientes.
+**Estado:** núcleo de segmentación 2D/3D integrado. El piloto local conecta las implementaciones reales de Traducción, Métodos Numéricos y Servicios. Evaluación de referencias e Interfaz 2D/3D integradas. Consultar los [resultados experimentales](docs/Anexo_resultados_experimentales.md).
 
 ## Alcance
 
@@ -46,17 +46,27 @@ pre-commit install --hook-type pre-commit --hook-type commit-msg
 
 En Linux/macOS, usar `python3.13 -m venv .venv` y `source .venv/bin/activate`. Verificar que `python --version` y `node --version` corresponden a las versiones requeridas. Las modificaciones de dependencias se revisan con sus lockfiles en un PR.
 
-## Ejecutar la base actual
+## Ejecutar NeuroVision
 
 ```bash
 python -m uvicorn main:app --host 127.0.0.1 --port 8000
 ```
 
-El piloto publica las rutas de health, previsualización, segmentación y exportación CSV/PNG. La ruta de evaluación permanece deshabilitada hasta integrar la preparación real de referencias.
+El backend publica health, previsualización, segmentación, evaluación
+y exportación CSV/PNG.
+
+Para la demostración con ROI ampliada, iniciar en su lugar:
+
+```bash
+python -m uvicorn main:crear_app_perfil_demostracion --factory --host 127.0.0.1 --port 8000
+```
+
+Consultar los [perfiles](docs/Anexo_configuracion_piloto.md)
+y el [manual de usuario](docs/Manual_usuario.md).
 
 Consultar la documentación interactiva en http://127.0.0.1:8000/docs.
 
-Ejecutar localmente con datos sintéticos y los límites del perfil piloto. No utilizar como aplicación clínica ni asumir admisión de resonancias completas.
+Ejecutar localmente con datos sintéticos o casos autorizados y verificados según los límites del perfil activo. No utilizar como aplicación clínica ni asumir admisión de resonancias completas.
 
 En otra terminal, desde la raíz:
 
@@ -79,6 +89,6 @@ El CI oficial se inicia exclusivamente mediante `workflow_dispatch` desde `devel
 
 ## Documentación y datos
 
-El [índice técnico](docs/README.md) enlaza los siete documentos aprobados por el líder y sus anexos. Los [pendientes](docs/pendientes.md) distinguen verificaciones de infraestructura realizadas de funcionalidades todavía por construir. El registro inicial y la configuración fundacional se conservan como antecedentes.
+El [índice técnico](docs/README.md) enlaza los siete documentos aprobados por el líder y sus anexos. Los [pendientes](docs/pendientes.md) registran las puertas de cierre y las limitaciones vigentes. El registro inicial y la configuración fundacional se conservan como antecedentes.
 
 No publicar datasets médicos, imágenes o máscaras de investigación, datos identificables, archivos originales del docente, credenciales ni secretos. Usar datos sintéticos versionables; comprobar licencias y geometría antes de usar datos reales localmente. Los solucionadores externos solo pueden utilizarse como referencia en pruebas, nunca sustituir SOR en el producto.

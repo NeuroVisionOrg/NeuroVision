@@ -1,5 +1,7 @@
 # PL05.2c.3 — Configuración y límites del piloto sintético
 
+> Las secciones originales describen el estado histórico de H1. La actualización vigente se encuentra al final de este anexo.
+
 **Estado al 29 de noviembre de 2026:** perfil explícito implementado y probado
 localmente con fixtures sintéticos. No es una política definitiva de producción,
 una medición de rendimiento ni una autorización para cargar datos médicos.
@@ -300,3 +302,24 @@ python -m uvicorn main:crear_app_perfil_real_2d \
 La ampliacion no autoriza por si misma el uso de datasets medicos.
 La procedencia, licencia, asociacion y privacidad deben comprobarse
 antes de la evaluacion real. Los datos medicos permanecen fuera de Git.
+
+## Actualización del 10 de diciembre de 2026
+
+Los proveedores reales y la evaluación están integrados.
+
+| Perfil | Inicio del backend | Dominio 2D | Dominio 3D | ROI | Incógnitas |
+|---|---|---:|---:|---:|---:|
+| Sintético | main:app | 16384 | 32768 | 4096 | 4094 |
+| Ampliado 2D | main:crear_app_perfil_real_2d | 262144 | 32768 | 4096 | 4094 |
+| Demostración | main:crear_app_perfil_demostracion | 262144 | 32768 | 16384 | 16382 |
+
+Las dos fábricas optativas requieren --factory en Uvicorn.
+Máximo por eje: 512 en 2D ampliado y 128 en 3D.
+Los demás presupuestos se conservan.
+
+La Interfaz permite seleccionar hasta 16384 elementos, incluso si
+el servidor utiliza un perfil anterior. Control conserva la autoridad
+y puede devolver ROI_LIMIT. No es una evasión de límites.
+
+La admisión máxima no garantiza convergencia ni capacidad de procesar
+resonancias completas. Ver Anexo_resultados_experimentales.md.
