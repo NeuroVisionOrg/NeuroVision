@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { ArrayDTO } from '../../shared/types/contracts'
 
-import { composeSliceRGBA, computeFitTransform } from './sliceRenderer'
+import { composeSliceRGBA, computeAnnotationStyle, computeFitTransform } from './sliceRenderer'
 import { buildMeshBufferGeometry } from './ThreeMeshViewer'
 
 function encodeFloat32(values: number[]): ArrayDTO<'float32_le'> {
@@ -86,5 +86,14 @@ describe('buildMeshBufferGeometry', () => {
     expect(position.count).toBe(3)
     expect(geometry.getIndex()?.count).toBe(3)
     geometry.dispose()
+  })
+})
+
+describe('tamaño visual de las anotaciones', () => {
+  it.each([0.25, 1, 4, 20, 140])('conserva el tamaño en pantalla con escala %s', (scale) => {
+    const style = computeAnnotationStyle(scale)
+
+    expect(style.strokeWidth * scale).toBeCloseTo(1.5)
+    expect(style.radius * scale).toBeCloseTo(4)
   })
 })

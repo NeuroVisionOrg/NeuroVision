@@ -63,3 +63,11 @@ export function computeFitTransform(
   const offsetY = (viewportHeight - imageHeight * scale) / 2
   return { scale, offsetX, offsetY }
 }
+
+/** Conserva el tamaño visual de las anotaciones al cambiar el zoom. */
+export function computeAnnotationStyle(scale: number) {
+  return {
+    strokeWidth: 1.5 / scale,
+    radius: 4 / scale,
+  }
+}
