@@ -673,3 +673,20 @@ recuperacion, exportaciones con metricas, y ausencia de una segunda llamada a SO
 El doble no acredita lectura, alineacion, etiquetas ni licencia de referencias.
 No se activa `/evaluar` en `main.py`; la evaluacion con el proveedor real y su
 aceptacion en navegador siguen pendientes. No se modifican los presupuestos.
+
+## Actualización del 10 de diciembre de 2026
+
+Consultar [resultados experimentales](Anexo_resultados_experimentales.md)
+para los tres experimentos reales y las cuatro demostraciones ampliadas.
+
+PR #35: head f23f0c1ee0ba8e048584d89f738b146c5069400c.
+Merge 74c76b41569139357c1cbb6913660edc2b169102.
+CI oficial: https://github.com/NeuroVisionOrg/NeuroVision/actions/runs/48583773771
+Seis jobs exitosos, workflow_dispatch desde develop.
+
+CI local reportado: 1416 pruebas unitarias/arquitectura,
+423 de integración y 91 de Interfaz: 1930 en total.
+No consta revisión formal independiente en el PR #35.
+
+Se conservan los registros históricos y las evidencias negativas.
+La aceptación final del candidato de entrega no se infiere de estos totales.

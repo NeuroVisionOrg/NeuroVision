@@ -168,3 +168,18 @@ y alternativas sin acreditarlos todavía. Actualizar esta fotografía por PR con
 cada cambio comprobado, conservando el historial; no sustituir la ERS ni cerrar
 requisitos por contar pruebas o filas. No introducir datos médicos, resultados
 ficticios ni claves Jira sin verificar.
+
+## Actualización de evidencias al 10 de diciembre de 2026
+
+| Criterio | Evidencia posterior | Estado de cierre |
+|---|---|---|
+| AC-01 / AC-02 | Recorridos 2D/3D reales y sintéticos; máscara, contorno y malla | Evidencia funcional disponible; contrastar protocolo completo |
+| IN-04 | Comparaciones, evaluación y CSV sin repetir SOR | Evidencia disponible; consolidar casos positivos y negativos |
+| AC-03 / PF-04 | Tres experimentos originales con referencias compatibles | Parcial: autorización formal y limitaciones de procedencia |
+| PF-01 / PF-02 / PF-03 | Ensayos de omega, tamaños y recursos | Parcial: no se acredita caracterización exhaustiva |
+| AC-04 | CI histórico y manual | Pendiente instalación limpia, aceptación del equipo y CI final |
+
+Los detalles cuantitativos y las limitaciones están en
+[Anexo_resultados_experimentales.md](Anexo_resultados_experimentales.md).
+La matriz anterior conserva sus estados históricos; no se cierran
+criterios sin verificar sus condiciones completas.

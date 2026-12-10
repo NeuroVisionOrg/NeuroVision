@@ -167,3 +167,19 @@ Estado: propuestas tecnicas pendientes de ratificacion del lider/equipo.
   del navegador y la puerta de datos reales.
 
 Fundamento: [registro de evidencias](../Anexo_registro_evidencias.md).
+
+## Cierre funcional — 10 de diciembre de 2026
+
+Por indicación del líder se amplía la ROI de demostración a 16384
+elementos en ambos modos, con máximo de 16382 incógnitas.
+
+PR #35 integrado en develop. Se preservan los perfiles anteriores,
+el solver, los contratos, las responsabilidades y las dependencias.
+Omega 1.9 se utiliza en las cuatro demostraciones preparadas,
+sin establecer un óptimo universal.
+
+Los experimentos originales se conservan, incluidos los negativos.
+Las demostraciones ampliadas se clasifican separadamente por reutilizar
+referencias conocidas. Se mantiene el alcance educativo no clínico.
+
+La ampliación de dominio 3D completo queda fuera de esta entrega.
