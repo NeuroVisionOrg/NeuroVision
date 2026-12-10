@@ -1,28 +1,28 @@
-# Pendientes explícitos de la base inicial
+# Pendientes de entrega
 
-## Bloqueantes antes del CI completo
+Fecha: 10 de diciembre de 2026.
 
-- Instalar dependencias con acceso a los registros de PyPI y npm.
-- Generar y confirmar un `package-lock.json` real (`cd capa_1_interfaz && npm install`). **No fabricar lockfiles.**
-- Bloquear las versiones exactas de dependencias Python con un `requirements.lock` real: `uv pip compile pyproject.toml --extra dev --python-version 3.13 -o requirements.lock`, revisar y confirmar el resultado.
-- Generar y auditar `.secrets.baseline` mediante `detect-secrets scan` antes de habilitar el hook correspondiente.
-- Ejecutar Ruff, Ruff Format, mypy, Import Linter, ESLint, Prettier, Vitest y Vite en el entorno definitivo; corregir cualquier incompatibilidad.
-- Verificar mediante una importación intencionalmente prohibida que Import Linter realmente falla.
-- Crear el repositorio público de la organización que el equipo elija, establecer la rama `develop` y publicar el workflow allí y en la rama predeterminada, requisito para `workflow_dispatch`. Ver `docs/CONFIGURAR_GITHUB.md`.
-- Configurar `NEUROVISION_CI_OPERATOR` en GitHub y comprobar permisos y protección real de `main` y `develop`.
-- Ejecutar un CI manual de prueba sobre un PR real y demostrar que no autoriza un SHA desactualizado.
+## Estado funcional
 
-## Implementación futura de las capas
+Cinco capas integradas, SOR propio 2D/3D, evaluación y exportaciones.
+Perfil de demostración integrado mediante PR #35.
+Consultar Anexo_resultados_experimentales.md y Manual_usuario.md.
 
-- **Johan:** carga visual, ROI y semillas en Konva, visor, resultados y comparación.
-- **Jherson:** petición HTTP real, validación Pydantic, casos de uso, coordinar contratos y pruebas de integración.
-- **Yenderson:** decodificar MRI 2D, grafo, pesos, Laplaciano y sistema; reconstruir máscaras; métricas y exportaciones.
-- **Jennifer:** Jacobi, Gauss-Seidel, SOR, SSOR, criterios de parada y rendimiento.
+## Puertas restantes
 
-## Decisiones matemáticas pendientes
+- Instalación limpia y CI local del candidato documental.
+- Revisión del equipo y aceptación conforme al protocolo.
+- Completar autorizaciones y trazabilidad académica pendientes.
+- CI oficial y merge del PR documental.
+- PR de promoción develop a main, con revisión y CI propios.
+- Actualizar diapositivas y guías con resultados finales.
 
-Normalización de intensidades, beta, estabilidad ante pesos muy pequeños, límites de tamaño de ROI, tolerancias finales y omega; pruebas en imágenes sintéticas primero, después resonancias autorizadas. La comparación numérica no valida diagnóstico médico.
+## Limitaciones y trabajo futuro
 
-## Lo que NO está completado
+- Admisión de volúmenes completos 3D.
+- Caracterización estadística del rendimiento y mayor diversidad de casos.
+- Mejora de mensajes de perfil y contextualización visual del recorte.
+- Confirmación definitiva de CODEOWNERS, Jira y autorizaciones pendientes.
 
-No hay algoritmos de segmentación, endpoint de segmentación, exportaciones, imágenes médicas de prueba ni CI ejecutado oficialmente en GitHub. Solo hay estructura, contratos iniciales y pruebas mínimas.
+No inventar revisiones, resultados o contribuciones.
+Los pendientes H1 anteriores se conservan en el historial Git.
