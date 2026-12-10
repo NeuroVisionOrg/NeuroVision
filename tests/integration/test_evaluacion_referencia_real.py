@@ -14,13 +14,16 @@ from PIL import Image
 from capa_3_traduccion import api_publica as traduccion
 from capa_4_metodos import api_publica as metodos
 from capa_5_servicios import api_publica as servicios
+from main import app
 from tests.integration.test_composicion_piloto import fixture, snapshot
 from tests.integration.test_evaluacion_composicion import (
     _app_prueba,
+    _comprobar_csv,
     _conteos,
     _evaluar,
     _metricas,
     _payload,
+    _png,
     _segmentar,
 )
 
@@ -135,3 +138,101 @@ def test_evaluacion_con_referencia_real(mode, monkeypatch):
 
         # La ejecucion original permanece intacta.
         assert snapshot(resultado) == guardado
+
+
+def _comprobar_rechazos_ev_c02(client, content, result, mode, exact):
+    valid = _payload(result, mode, exact)
+
+    unconfirmed = deepcopy(valid)
+    unconfirmed["association"]["confirmed"] = False
+
+    unauthorized = deepcopy(valid)
+    unauthorized["association"]["authorized_use"] = False
+
+    invalid = b"referencia incompatible EV-C02"
+
+    cases = (
+        (content, exact, unconfirmed, "INVALID_REFERENCE"),
+        (content, exact, unauthorized, "INVALID_REFERENCE"),
+        (content, exact + b"!", valid, "INVALID_REFERENCE"),
+        (content + b"!", exact, valid, "INPUT_MISMATCH"),
+        (content, invalid, _payload(result, mode, invalid), "INVALID_REFERENCE"),
+    )
+
+    for original, reference, payload, code in cases:
+        response = _evaluar(client, original, reference, payload)
+        assert response.status_code == 422, response.text
+        assert response.json()["error"]["code"] == code
+
+
+@pytest.mark.parametrize("mode", ["2d", "3d"])
+def test_evaluacion_publicada_ev_c02(mode, monkeypatch):
+    """Comprueba el endpoint publicado con proveedores reales."""
+    case = fixture(mode)
+    content, roi, _seeds, _beta, oracle = case
+
+    exact = _crear_referencia_real(mode, content, roi, oracle)
+
+    partial_oracle = oracle.copy()
+
+    if mode == "2d":
+        partial_oracle[0, 0] = 1
+        partial_oracle[0, 1] = 0
+    else:
+        partial_oracle[1, 1, 1] = 1
+
+    partial = _crear_referencia_real(mode, content, roi, partial_oracle)
+
+    referencia_spy = Mock(wraps=traduccion.preparar_referencia)
+    solver_spy = Mock(wraps=metodos.resolver_sor)
+    metricas_spy = Mock(wraps=servicios.calcular_metricas)
+
+    monkeypatch.setattr(traduccion, "preparar_referencia", referencia_spy)
+    monkeypatch.setattr(metodos, "resolver_sor", solver_spy)
+    monkeypatch.setattr(servicios, "calcular_metricas", metricas_spy)
+
+    with TestClient(app) as client:
+        result = _segmentar(client, mode, case)
+        saved = deepcopy(snapshot(result))
+        png = _png(client, content, result, mode)
+
+        assert solver_spy.call_count == 1
+        assert referencia_spy.call_count == metricas_spy.call_count == 0
+
+        valid = _payload(result, mode, exact)
+
+        a = _metricas(client, content, exact, valid)
+        b = _metricas(client, content, partial, _payload(result, mode, partial))
+
+        expected_a = (2, 2, 2, 0, 0) if mode == "2d" else (1, 1, 1, 0, 0)
+        expected_b = (2, 2, 1, 1, 1) if mode == "2d" else (1, 2, 1, 0, 1)
+
+        assert _conteos(a) == expected_a
+        assert _conteos(b) == expected_b
+
+        assert a["dice"] == a["iou"] == 1.0
+        assert b["dice"] == pytest.approx(0.5 if mode == "2d" else 2 / 3)
+        assert b["iou"] == pytest.approx(1 / 3 if mode == "2d" else 0.5)
+
+        assert a["reference_id"] != b["reference_id"]
+        assert a["run_id"] == b["run_id"] == result["run_id"]
+
+        assert referencia_spy.call_count == metricas_spy.call_count == 2
+
+        _comprobar_rechazos_ev_c02(client, content, result, mode, exact)
+
+        assert referencia_spy.call_count == 3
+        assert metricas_spy.call_count == 2
+
+        # Recuperacion tras los rechazos sin repetir SOR.
+        assert _metricas(client, content, exact, valid) == a
+
+        _comprobar_csv(client, result, a)
+        _comprobar_csv(client, result, b)
+
+        assert _png(client, content, result, mode) == png
+        assert snapshot(result) == saved
+
+        assert solver_spy.call_count == 1
+        assert referencia_spy.call_count == 4
+        assert metricas_spy.call_count == 3
