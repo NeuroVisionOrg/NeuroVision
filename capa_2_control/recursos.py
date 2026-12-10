@@ -8,7 +8,11 @@ from math import prod
 from threading import BoundedSemaphore
 from typing import BinaryIO
 
+from contratos.admision import DataReadLimits
 from contratos.datos import DecodedData
+from contratos.geometria import InputMode
+
+_DIMENSION_2D = 2
 
 
 class ResourceCode(StrEnum):
@@ -101,18 +105,28 @@ class ResourceLimits:
             "los datos descomprimidos superan el limite de bytes",
         )
 
+    def limites_lectura(self, mode: InputMode) -> DataReadLimits:
+        """Proyecta los presupuestos espaciales al lector."""
+        return DataReadLimits(
+            max_decompressed_bytes=self.max_decompressed_bytes,
+            max_axis_length=self.max_axis_length,
+            max_domain_elements=self.max_domain_elements,
+        )
+
     def validar_forma(self, shape: tuple[int, ...]) -> None:
-        if len(shape) not in (2, 3) or any(type(n) is not int or n <= 0 for n in shape):
+        if len(shape) not in (_DIMENSION_2D, 3) or any(type(n) is not int or n <= 0 for n in shape):
             raise ValueError("se requiere una forma espacial 2D o 3D positiva")
+        mode = InputMode.TWO_D if len(shape) == _DIMENSION_2D else InputMode.THREE_D
+        read_limits = self.limites_lectura(mode)
         _comprobar(
             max(shape),
-            self.max_axis_length,
+            read_limits.max_axis_length,
             ResourceCode.DECOMPRESSED_LIMIT,
             "un eje supera el limite de dimensiones",
         )
         _comprobar(
             prod(shape),
-            self.max_domain_elements,
+            read_limits.max_domain_elements,
             ResourceCode.DECOMPRESSED_LIMIT,
             "el dominio supera el limite de elementos",
         )
@@ -164,6 +178,23 @@ class ResourceLimits:
             ResourceCode.PAYLOAD_LIMIT,
             "la respuesta supera el limite de bytes",
         )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ResourceLimits2D(ResourceLimits):
+    """Presupuestos espaciales exclusivos para 2D; conserva los de 3D."""
+
+    max_axis_length_2d: int
+    max_domain_elements_2d: int
+
+    def limites_lectura(self, mode: InputMode) -> DataReadLimits:
+        if mode is InputMode.TWO_D:
+            return DataReadLimits(
+                max_decompressed_bytes=self.max_decompressed_bytes,
+                max_axis_length=self.max_axis_length_2d,
+                max_domain_elements=self.max_domain_elements_2d,
+            )
+        return ResourceLimits.limites_lectura(self, mode)
 
 
 def validar_datos_decodificados(data: DecodedData, limits: ResourceLimits) -> None:

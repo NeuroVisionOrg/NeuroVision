@@ -60,11 +60,7 @@ def leer_datos_verificados(
 ) -> DecodedData:
     """Revalida identidad; no sustituye la admision previa del lector."""
     limits.validar_archivo(len(content))
-    read_limits = DataReadLimits(
-        max_decompressed_bytes=limits.max_decompressed_bytes,
-        max_axis_length=limits.max_axis_length,
-        max_domain_elements=limits.max_domain_elements,
-    )
+    read_limits = limits.limites_lectura(mode)
     digest = sha256(content).hexdigest()
     if expected_input_id is not None and digest != expected_input_id:
         raise InputMismatchError("El archivo no coincide con la entrada previsualizada.")

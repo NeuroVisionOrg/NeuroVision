@@ -253,3 +253,50 @@ redundancia de semillas. Se propone eliminar esa redundancia sin
 aumentar los limites. La correccion y su revalidacion estan pendientes.
 
 No se autorizan cargas medicas reales ni se modifica omega por defecto.
+
+## Perfil optativo 2D - PF-2D (10 de diciembre de 2026)
+
+Propuesta de ampliacion acotada, pendiente de revision e integracion.
+Se conserva `main.app` con el perfil sintetico original.
+
+La fabrica `main:crear_app_perfil_real_2d` permite ensayar un dominio
+2D de hasta 512 elementos por eje y 262 144 pixeles, sin remuestreo.
+
+Los limites espaciales 3D se mantienen en 128 elementos por eje y
+32 768 voxeles. Los restantes presupuestos comunes no cambian:
+ROI de 4096 elementos, 4094 incognitas, 2000 barridos y un cupo
+por instancia de aplicacion, entre otros.
+
+### Evidencia experimental preliminar
+
+Base del ensayo: `d9408587eddaa51f7f9bafab7667976e60a4517d`.
+
+Dominio sintetico JPEG de 512 x 512, beta=0, omega=1.9,
+rtol=1e-8, atol=1e-10 y maximo de 2000 barridos.
+
+| ROI | Incognitas | Barridos | SOR (s) | Solicitud (s) | Dice | IoU |
+|---|---:|---:|---:|---:|---:|---:|
+| 32x32 | 960 | 189 | 0.1184 | 0.2949 | 1.0 | 1.0 |
+| 64x64 | 3968 | 545 | 1.9164 | 2.1942 | 1.0 | 1.0 |
+
+Ambas mascaras coincidieron con el oraculo analitico independiente.
+Se verificaron evaluacion, CSV, PNG y rechazo de una ROI excesiva
+sin volver a ejecutar SOR.
+
+Pico de memoria residente del proceso: 137.914 MiB, medido mediante
+GetProcessMemoryInfo de Windows.
+
+Los tiempos corresponden a TestClient y a ensayos individuales.
+No constituyen una garantia de latencia, memoria o convergencia.
+No se modifica omega por defecto.
+
+### Activacion local optativa
+
+```bash
+python -m uvicorn main:crear_app_perfil_real_2d \
+  --factory --host 127.0.0.1 --port 8000
+```
+
+La ampliacion no autoriza por si misma el uso de datasets medicos.
+La procedencia, licencia, asociacion y privacidad deben comprobarse
+antes de la evaluacion real. Los datos medicos permanecen fuera de Git.
